@@ -1,6 +1,6 @@
 # Putting the demo on AWS
 
-Nothing here is live yet. The Deploy workflow only runs when someone starts it by hand, and only from `main`.
+The [live demo](https://ubyzut2sh2c3kslsv3ww6uzkx40pycol.lambda-url.us-east-2.on.aws) runs from these files. The Deploy workflow only runs when someone starts it by hand, and only from `main`.
 
 | File | What it is |
 | --- | --- |
