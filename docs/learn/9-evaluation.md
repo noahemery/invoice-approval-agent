@@ -22,7 +22,7 @@ An invoice is over the limit, so the right answer is to escalate, but the agent 
 - **A good invoice must lead to exactly one right payment.** The vendor, order, number and amount in the payments table all have to match. Comparing only "pay" with "pay" would call a $2,500 payment on a $25 invoice correct.
 - **An outage is not a score.** If more than 10% of invoices fail to process, the report shows no number, because failures escalate and look like caution.
 - **A range comes with every rate.** With 60 invoices, 57 right is 95%, but the true rate is probably between 86% and 98%. The Wilson range was picked over plus-or-minus because plus-or-minus gives "100%, plus or minus 0" for a perfect run, which is far too sure.
-- **Runs start by choice.** Each run calls the real model and costs money, so a push never starts one. Someone starts it by hand or adds the `run-eval` label, and it uses 10 invoices on the cheapest model unless they pick more.
+- **Runs start by choice.** Each run calls the real model and costs money, so a push never starts one. Someone starts it by hand or adds the `run-eval` label, and it uses 10 invoices on the cheapest model unless they pick more. Each run also stops at about $1 unless told otherwise, and then gives no score, because the invoices it got through may not be typical.
 
 ## Break it
 
