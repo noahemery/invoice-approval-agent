@@ -7,10 +7,19 @@ Read `docs/pieces.md` for the piece you were given. It lists what each piece own
 - Only `gate.py` decides whether to pay. No model output can loosen a decision, and only the gate caller holds `payment:execute`.
 - Anything unexpected escalates: a model error, a timeout, a refusal, a bad reply, a missing record.
 - Noah writes the rules in `gate.py` by hand. Write tests and guides for them, but don't write or suggest the rule code unless Noah asks.
-- `data/heldout/` is only for the evaluation. Don't open it or tune against it while working on the reader, matcher or prompts.
+- `data/heldout/`, `generator/heldout_catalog.py` and `generator/heldout_layouts.py` are only for the evaluation. Don't open them or tune against them while working on the reader, matcher or prompts.
 - Never report a score that a run didn't produce. The README status table says only what works on `main`.
 - No employer data, names or document formats. All data is made up.
 - No secrets in code, tests, logs or pull requests.
+
+## Spending on the Claude API
+
+Noah pays for this from a small balance.
+
+- Build and test with fake replies, which are free. Use Claude Haiku 5.5 when a real call is needed. It is the default in `settings.py`.
+- No workflow calls the API on a push. Paid runs start by hand or from a label.
+- Run 10 practice invoices before any full scoring run, and read the results first. Don't repeat a run if nothing changed.
+- Opus 5.6 is for one final comparison. If Haiku scores worse, measure it and tell Noah instead of switching.
 
 ## Working here
 

@@ -9,10 +9,21 @@ dependencies = [
     "mcp>=2.4.1,<3",
     "psycopg[binary]>=3.2,<4",
     "pydantic>=2.12,<3",
+    "pypdfium2>=5,<6",
+    "starlette>=1.11,<2",
+    "uvicorn>=0.58,<1",
 ]
 
 [dependency-groups]
-dev = ["mypy>=1.18", "pytest>=8.4", "ruff>=0.14"]
+aws = ["boto3>=1.45,<2"]
+dev = [
+    "cfn-lint>=1.64",
+    "mypy>=1.18",
+    "pytest>=8.4",
+    "reportlab>=5.2.0",
+    "ruff>=0.14",
+    "types-reportlab>=5.1.3.20261221",
+]
 
 [project.scripts]
 invoice-agent = "invoice_agent.cli:main"
@@ -26,6 +37,7 @@ packages = ["src/invoice_agent"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]  # so tests can import generator and evals
 markers = ["live: calls the real Claude API and costs money (run with -m live)"]
 addopts = "-m 'not live' --strict-markers"
 
@@ -37,4 +49,8 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.mypy]
 strict = true
-packages = ["invoice_agent"]
+packages = ["invoice_agent", "evals", "generator"]
+
+[[tool.mypy.overrides]]
+module = ["pypdfium2", "pypdfium2.raw"]  # ships without type information
+ignore_missing_imports = true

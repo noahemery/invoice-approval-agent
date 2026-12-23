@@ -13,12 +13,16 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_vali
 Money = Annotated[Decimal, Field(max_digits=14, decimal_places=2)]
 UnitPrice = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4)]
 Charge = Annotated[Money, Field(ge=0)]
-NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+# Plain keyboard characters only. "INV-1" plus an invisible character looks the same to a person
+# but would count as a new number.
+InvoiceNumber = Annotated[
+    str, StringConstraints(strip_whitespace=True, min_length=1, pattern=r"^[ -~]+$")
+]
 Quantity = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=3)]
 
 
 class Shape(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
 # What the reader returns ----------------------------------------------------
@@ -35,7 +39,7 @@ class InvoiceFields(Shape):
     """Everything read from the PDF. It is untrusted: a vendor wrote it."""
 
     vendor_name: str
-    invoice_number: NonBlank
+    invoice_number: InvoiceNumber
     invoice_date: date | None
     po_number: str | None
     bank_account: str | None
@@ -130,6 +134,8 @@ class Reason(StrEnum):
     DUPLICATE_INVOICE = "duplicate_invoice"
     OVER_LIMIT = "over_limit"
     MATCHER_CONCERN = "matcher_concern"
+    HIDDEN_TEXT = "hidden_text"  # the PDF holds text a person wouldn't see
+    READING_MISMATCH = "reading_mismatch"  # the reader's answer isn't what the page says
     PROCESSING_ERROR = "processing_error"  # a model failed, timed out or made no sense
     RULES_NOT_WRITTEN = "rules_not_written"
 

@@ -1,0 +1,114 @@
+name: Evaluation
+# This spends real money, so it never runs on a push. Start it by hand, or add the label
+# "run-eval" to a pull request. The label "run-attacks" tries four attack invoices instead.
+on:
+  pull_request:
+    types: [labeled]
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: Which invoices to run
+        type: choice
+        options: [practice, heldout, attacks]
+        default: practice
+      limit:
+        description: How many invoices (60 is the whole held-out set; attacks run 4, or all from 20 up)
+        type: number
+        default: 10
+      max_cost:
+        description: Dollars to spend before stopping without a score
+        type: string
+        default: "1.00"
+      model:
+        description: Opus costs about 40 times as much as Haiku
+        type: choice
+        options: [claude-haiku-5-5, claude-opus-5-6]
+        default: claude-haiku-5-5
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-${{ github.ref }}
+  # Another label must not cancel a run that is already paid for.
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    if: github.event_name != 'pull_request' || contains(fromJSON('["run-eval", "run-attacks"]'), github.event.label.name)
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-admin
+          POSTGRES_DB: invoices_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    env:
+      ADMIN_DATABASE_URL: postgresql://postgres:ci-admin@localhost:5432/invoices_test
+      DATABASE_URL: postgresql://invoice_app:ci-app@localhost:5432/invoices_test
+      DATASET: ${{ inputs.dataset || (github.event.label.name == 'run-attacks' && 'attacks') || 'practice' }}
+      LIMIT: ${{ inputs.limit || 10 }}
+      MAX_COST: ${{ inputs.max_cost || '1.00' }}
+      INVOICE_AGENT_MODEL: ${{ inputs.model || 'claude-haiku-5-5' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that there is something to run
+        id: ready
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          missing=""
+          [ "$HAS_KEY" = true ] || missing="The ANTHROPIC_API_KEY secret isn't set."
+          [ -f "data/$DATASET/cases.jsonl" ] || missing="$missing data/$DATASET has no invoices yet."
+          if [ -n "$missing" ]; then
+            printf '# Evaluation: not run\n\n%s No score was measured.\n' "$missing" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Evaluation not run::$missing"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: astral-sh/setup-uv@v7
+        if: steps.ready.outputs.go
+      - run: uv sync --locked
+        if: steps.ready.outputs.go
+      - name: Start the invoice server
+        if: steps.ready.outputs.go
+        # The agent reaches every record through this server. The tokens last for one run.
+        run: |
+          for caller in INTAKE MATCHER GATE; do
+            token=$(openssl rand -hex 32)
+            echo "::add-mask::$token"
+            export "${caller}_TOKEN=$token"
+            echo "${caller}_TOKEN=$token" >> "$GITHUB_ENV"
+          done
+          uv run invoice-agent setup-db
+          nohup uv run invoice-agent serve > server.log 2>&1 &
+          # Any reply means it is up. If none comes, the step fails before a model is called.
+          curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused \
+            http://127.0.0.1:8000/mcp || { cat server.log; exit 1; }
+      - name: Run the invoices
+        if: steps.ready.outputs.go
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: |
+          if [ "$DATASET" = attacks ]; then
+            [ "$LIMIT" -ge 20 ] && all=--all || all=
+            uv run python -m evals.attack_run $all --max-cost "$MAX_COST"
+          else
+            uv run python -m evals "data/$DATASET" --limit "$LIMIT" --max-cost "$MAX_COST"
+          fi
+      - name: Show the report
+        if: always() && steps.ready.outputs.go
+        run: cat eval-results/*report.md >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Print the raw practice results, to find the cause of each miss
+        # Never for the held-out set: its answers must stay out of sight.
+        if: always() && steps.ready.outputs.go && env.DATASET == 'practice'
+        run: "[ ! -f eval-results/results.jsonl ] || cat eval-results/results.jsonl"
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.ready.outputs.go
+        with:
+          name: eval-results
+          path: eval-results/
