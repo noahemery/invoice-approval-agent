@@ -8,7 +8,7 @@ import re
 from collections import defaultdict
 from decimal import Decimal
 
-from evals.score import Attempt, invoice_key
+from evals.score import PAGE_CHECK, Attempt, invoice_key
 from invoice_agent import gate
 from invoice_agent.cases import Case, CaseResult, Paid, Records
 from invoice_agent.models import (
@@ -20,9 +20,6 @@ from invoice_agent.models import (
     Reason,
 )
 from invoice_agent.policy import Policy
-
-# Only the page check gives these reasons. The gate never sees the PDF.
-PAGE_CHECK = {Reason.HIDDEN_TEXT, Reason.READING_MISMATCH}
 
 
 def match(invoice: InvoiceFields, records: Records) -> Proposal:

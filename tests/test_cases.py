@@ -73,7 +73,9 @@ def test_a_vendor_can_be_added_after_loading_records(
 ) -> None:
     # A new database starts here. This is undone with the rest of the test.
     admin_conn.execute("ALTER SEQUENCE vendors_id_seq RESTART WITH 1")
-    load_records(admin_conn, example_case().records)
+    records = example_case().records
+    second = records.vendors[0].model_copy(update={"id": 2})
+    load_records(admin_conn, records.model_copy(update={"vendors": [*records.vendors, second]}))
     admin_conn.execute("INSERT INTO vendors (name, bank_account) VALUES ('New', '1')")
 
 

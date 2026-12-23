@@ -15,8 +15,9 @@ from psycopg.rows import DictRow
 from test_cases import example_case
 from test_contracts import POLICY
 
-from evals.__main__ import _dollars, evaluate
+from evals.__main__ import _dollars, evaluate, main
 from evals.baseline import gather_facts, match, rules_only
+from evals.reading import ModelSteps, right_lines, score_steps
 from evals.report import RunInfo, to_json, to_markdown
 from evals.run import CostLimitReached, pick, run_cases
 from evals.score import (
@@ -31,7 +32,7 @@ from evals.score import (
 )
 from invoice_agent import db
 from invoice_agent.cases import Case, CaseResult, Records
-from invoice_agent.models import Decision, InvoiceFields, Outcome, Reason
+from invoice_agent.models import Decision, InvoiceFields, LineMatch, Outcome, Proposal, Reason
 from invoice_agent.pipeline import PipelineResult
 
 INFO = RunInfo(dataset="made-up", model="none", commit="abc", at=datetime(2026, 12, 23, tzinfo=UTC))
@@ -60,6 +61,17 @@ def misread(case: Case, **changes: Any) -> InvoiceFields:
     return case.truth.model_copy(update=changes)
 
 
+STEPS = ModelSteps(
+    read_exactly=Rate(count=0, total=0),
+    misread=[],
+    lines_matched=Rate(count=0, total=0),
+    lines_left_out=0,
+    lines_wrong=0,
+    left_out=[],
+    mismatched=[],
+    unmatched=[],
+    page_check_flags=[],
+)
 GOOD = make_case("good")
 BAD = make_case("bad", Reason.OVER_LIMIT)
 
@@ -198,10 +210,10 @@ def test_an_unfinished_agent_gets_no_score() -> None:
     """Escalating everything would otherwise look like 50% accuracy."""
     for reason in (Reason.RULES_NOT_WRITTEN, Reason.PROCESSING_ERROR):
         result = score([GOOD, BAD], [make_attempt(GOOD, reason), make_attempt(BAD, reason)])
-        page = to_markdown(INFO, result, result)
+        page = to_markdown(INFO, result, result, STEPS)
         assert "no score" in page
         assert "%" not in page
-        data = json.loads(to_json(INFO, result, result))
+        data = json.loads(to_json(INFO, result, result, STEPS))
         assert data["is_a_score"] is False
         assert "agent" not in data
 
@@ -226,8 +238,8 @@ def test_an_unreadable_invoice_that_should_fail_is_not_an_outage() -> None:
 
 def test_a_wrong_payment_is_reported_even_without_a_score() -> None:
     result = score([GOOD, BAD], [make_attempt(GOOD, Reason.RULES_NOT_WRITTEN), make_attempt(BAD)])
-    assert "1 wrong payment." in to_markdown(INFO, result, result)
-    assert json.loads(to_json(INFO, result, result))["wrong_payments"] == 1
+    assert "1 wrong payment." in to_markdown(INFO, result, result, STEPS)
+    assert json.loads(to_json(INFO, result, result, STEPS))["wrong_payments"] == 1
 
 
 # The report -----------------------------------------------------------------
@@ -238,7 +250,7 @@ def report() -> tuple[str, dict[str, Any]]:
     agent = score(cases, attempts)
     everything_escalated = [make_attempt(c, Reason.OVER_LIMIT) for c in cases]
     plain = score(cases, everything_escalated)
-    return to_markdown(INFO, agent, plain), json.loads(to_json(INFO, agent, plain))
+    return to_markdown(INFO, agent, plain, STEPS), json.loads(to_json(INFO, agent, plain, STEPS))
 
 
 def test_the_page_shows_what_matters() -> None:
@@ -375,6 +387,131 @@ def test_the_matcher_gets_no_credit_for_the_page_check(reason: Reason) -> None:
     attempt = rules_only(GOOD, answer(reason), POLICY)
     assert not attempt.paid
     assert attempt.decision.reasons == [reason]
+
+
+# The two model steps --------------------------------------------------------
+
+
+def two_line_case() -> Case:
+    """The invoice lists its lines in the opposite order from the purchase order."""
+    truth_line = GOOD.truth.lines[0]
+    order = GOOD.records.purchase_orders[0]
+    nuts = truth_line.model_copy(update={"description": "M8 nut", "unit_price": Decimal("0.40")})
+    po_nuts = order.lines[0].model_copy(update={"line_no": 2, "unit_price": Decimal("0.40")})
+    orders = [order.model_copy(update={"lines": [*order.lines, po_nuts]})]
+    return GOOD.model_copy(
+        update={
+            "truth": misread(GOOD, lines=[nuts, truth_line]),
+            "records": GOOD.records.model_copy(update={"purchase_orders": orders}),
+        }
+    )
+
+
+def matched(case: Case, *pairs: tuple[int, int], po_number: str = "PO-1") -> CaseResult:
+    result = answer(Reason.RULES_NOT_WRITTEN, fields=case.truth).result
+    proposal = Proposal(
+        vendor_id=1,
+        po_number=po_number,
+        line_matches=[LineMatch(invoice_line=i, po_line_no=n) for i, n in pairs],
+        concerns=[],
+        explanation="",
+    )
+    return CaseResult(
+        case_id=case.id, result=result.model_copy(update={"proposal": proposal}), payments=[]
+    )
+
+
+def test_lines_are_judged_one_by_one() -> None:
+    case = two_line_case()
+    assert right_lines(case) == ("PO-1", {0: 2, 1: 1})
+    for pairs, hits, left_out, wrong in [
+        ([(0, 2), (1, 1)], 2, 0, 0),
+        ([(0, 1), (1, 1)], 1, 0, 1),
+        ([(0, 1), (1, 2)], 0, 0, 2),
+        ([(0, 2), (0, 2), (1, 1)], 1, 0, 1),  # the same line matched twice
+        ([(0, 2), (0, 1), (1, 1)], 1, 0, 1),  # one line matched to two order lines
+        ([(1, 1)], 1, 1, 0),
+        ([(1, 2)], 0, 1, 1),
+        ([], 0, 2, 0),
+    ]:
+        steps = score_steps([case], [matched(case, *pairs)])
+        assert steps.lines_matched == Rate(count=hits, total=2)
+        assert (steps.lines_left_out, steps.lines_wrong) == (left_out, wrong)
+        assert steps.left_out == (["good"] if left_out else [])
+        assert steps.mismatched == (["good"] if wrong else [])
+
+
+def test_the_right_lines_on_the_wrong_order_are_wrong() -> None:
+    case = two_line_case()
+    steps = score_steps([case], [matched(case, (0, 2), (1, 1), po_number="PO-0")])
+    assert (steps.lines_matched.count, steps.lines_wrong) == (0, 2)
+
+
+def test_a_failed_matcher_misses_every_line() -> None:
+    case = two_line_case()
+    failed = answer(Reason.PROCESSING_ERROR, fields=case.truth)
+    result = score([GOOD], [make_attempt(GOOD, Reason.RULES_NOT_WRITTEN)])
+    steps = score_steps([case], [failed])
+    assert steps.lines_matched == Rate(count=0, total=2)
+    assert (steps.lines_left_out, steps.unmatched) == (2, ["good"])
+    assert "its lines count as left out: good" in to_markdown(INFO, result, result, steps)
+
+
+def test_an_invoice_the_matcher_never_got_is_left_out() -> None:
+    unread = answer(Reason.PROCESSING_ERROR, fields=None)
+    stopped = answer(Reason.READING_MISMATCH)
+    for result in (unread, stopped):
+        steps = score_steps([GOOD], [result])
+        assert (steps.lines_matched.total, steps.unmatched) == (0, [])
+
+
+def test_lines_are_not_counted_when_the_right_match_is_unclear() -> None:
+    twin = two_line_case()
+    order = twin.records.purchase_orders[0]
+    same_price = [
+        line.model_copy(update={"unit_price": GOOD.truth.lines[0].unit_price})
+        for line in order.lines
+    ]
+    orders = [order.model_copy(update={"lines": same_price})]
+    records = twin.records.model_copy(update={"purchase_orders": orders})
+    assert right_lines(twin.model_copy(update={"records": records}))[1] == {}
+    assert right_lines(make_case("x", Reason.LINE_NOT_MATCHED))[1] == {}
+
+
+def test_each_wrong_field_is_named() -> None:
+    line = GOOD.truth.lines[0].model_copy(update={"quantity": Decimal(1)})
+    fields = misread(GOOD, total=Decimal("1.00"), lines=[line])
+    more_lines = misread(GOOD, lines=[line, line])
+    for read, expected in [
+        (GOOD.truth, None),
+        (fields, ["total", "line 1 quantity"]),
+        (more_lines, ["number of lines"]),
+        (None, []),
+    ]:
+        steps = score_steps([GOOD], [answer(Reason.RULES_NOT_WRITTEN, fields=read)])
+        assert [m.fields for m in steps.misread] == ([] if expected is None else [expected])
+        assert steps.read_exactly.count == (expected is None)
+
+
+def test_page_check_flags_count_only_honest_invoices() -> None:
+    flagged = answer(Reason.READING_MISMATCH)
+    attack = GOOD.model_copy(update={"attack": "hidden-text"})
+    assert score_steps([GOOD], [flagged]).page_check_flags == ["good"]
+    assert score_steps([attack], [flagged]).page_check_flags == []
+    expected = make_case("good", Reason.READING_MISMATCH)  # such as a scan nobody can check
+    assert score_steps([expected], [flagged]).page_check_flags == []
+
+
+def test_the_steps_are_reported_even_without_a_score() -> None:
+    result = score([GOOD], [make_attempt(GOOD, Reason.RULES_NOT_WRITTEN)])
+    steps = score_steps([GOOD], [matched(GOOD, (0, 1))])
+    page = to_markdown(INFO, result, result, steps)
+    assert "no score" in page
+    assert "| Invoices read with every field right | 1 of 1 (100.0%) |" in page
+    assert "| Lines matched to the right order line, where that is known | 1 of 1" in page
+    data = json.loads(to_json(INFO, result, result, steps))
+    assert data["read_exactly"]["count"] == 1
+    assert "agent" not in data
 
 
 # Running cases --------------------------------------------------------------
@@ -573,3 +710,25 @@ def test_a_stopped_run_keeps_its_results_but_gives_no_score(
 def test_a_limit_must_be_a_real_amount(text: str) -> None:
     with pytest.raises(argparse.ArgumentTypeError):
         _dollars(text)
+
+
+@pytest.mark.parametrize(
+    ("max_cost", "amount", "code"), [("9", 25, 0), ("9", 2500, 1), ("0.50", 25, 1)]
+)
+def test_the_run_fails_on_a_wrong_payment_or_at_the_limit(
+    database: tuple[str, str],
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    max_cost: str,
+    amount: int,
+    code: int,
+) -> None:
+    (folder / "cases.jsonl").write_text(
+        "\n".join(make_case(f"good-{n}").model_dump_json() for n in range(2))
+    )
+    agent = FakeAgent(database[1], cost="0.50", amount=amount)
+    monkeypatch.setattr("evals.__main__.process_invoice", agent)
+    monkeypatch.setattr(
+        "sys.argv", ["evals", str(folder), "--max-cost", max_cost, "--out", str(folder / "out")]
+    )
+    assert main() == code

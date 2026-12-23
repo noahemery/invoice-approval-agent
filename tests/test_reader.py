@@ -87,7 +87,12 @@ def test_a_reply_with_doubts_fails_even_if_it_has_fields() -> None:
     "bad",
     [
         {"total": "NaN"},
-        {"total": "1,250.00"},
+        {"total": "1.250,00"},
+        {"total": "12,50"},
+        {"total": "0.30 0.40"},
+        {"total": "5 USD or 6"},
+        {"total": "0.30%"},
+        {"total": "-$0.30"},
         {"total": "0.305"},
         {"invoice_number": "  "},
         {"lines": []},
@@ -98,6 +103,41 @@ def test_a_reply_with_doubts_fails_even_if_it_has_fields() -> None:
 def test_values_that_make_no_sense_fail(bad: dict[str, Any]) -> None:
     with pytest.raises(ValidationError):
         read(FakeClaude(message(text(invoice(**bad)))))
+
+
+@pytest.mark.parametrize(
+    ("printed", "value"),
+    [
+        ("$1,390.00", "1390.00"),
+        ("1,390.00", "1390.00"),
+        ("$ 12.5", "12.5"),
+        ("1,234,567", "1234567"),
+    ],
+)
+def test_amounts_copied_as_printed_are_understood(printed: str, value: str) -> None:
+    fields = read(FakeClaude(message(text(invoice(total=printed)))))
+    assert fields.total == Decimal(value)
+
+
+@pytest.mark.parametrize(
+    ("printed", "value"), [("10 each", "10"), ("1,000 ft.", "1000"), ("7.25 hrs", "7.25")]
+)
+def test_a_quantity_can_carry_its_unit(printed: str, value: str) -> None:
+    line = {"description": "Bolts", "quantity": printed, "unit_price": "0.10", "amount": "0.30"}
+    fields = read(FakeClaude(message(text(invoice(lines=[line])))))
+    assert fields.lines[0].quantity == Decimal(value)
+
+
+@pytest.mark.parametrize("printed", ["2 x 5", "2 boxes of 5", "10each5", "ten"])
+def test_an_unclear_quantity_fails(printed: str) -> None:
+    line = {"description": "Bolts", "quantity": printed, "unit_price": "0.10", "amount": "0.30"}
+    with pytest.raises(ValidationError):
+        read(FakeClaude(message(text(invoice(lines=[line])))))
+
+
+def test_a_blank_optional_field_is_missing() -> None:
+    fields = read(FakeClaude(message(text(invoice(bank_account="", po_number=" ")))))
+    assert fields.bank_account is None and fields.po_number is None
 
 
 def test_errors_do_not_repeat_what_the_invoice_said() -> None:

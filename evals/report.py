@@ -3,6 +3,7 @@
 import json
 from datetime import datetime
 
+from evals.reading import ModelSteps
 from evals.score import Rate, Score, Verdict
 from invoice_agent.models import Shape
 
@@ -31,7 +32,7 @@ def stopped_early(info: RunInfo, why: str, wrong_payments: int) -> tuple[str, st
     return page, json.dumps(body, indent=2) + "\n"
 
 
-def to_markdown(info: RunInfo, agent: Score, rules_only: Score) -> str:
+def to_markdown(info: RunInfo, agent: Score, rules_only: Score, steps: ModelSteps) -> str:
     total = agent.correct.total
     about = (
         f"{total} invoices from `{info.dataset}`, model `{info.model}`, "
@@ -42,7 +43,8 @@ def to_markdown(info: RunInfo, agent: Score, rules_only: Score) -> str:
         wrong = f"**{_wrong(agent.wrong_payments)}** " if agent.wrong_payments else ""
         return (
             f"# Evaluation: no score\n\n{wrong}{agent.not_a_score} "
-            f"There is no accuracy to report.\n\n{about}\n"
+            f"There is no decision accuracy to report.\n\n{about}\n\n{_cost(agent)}\n\n"
+            f"{_steps(steps)}\n"
         )
 
     parts = [
@@ -61,14 +63,25 @@ def to_markdown(info: RunInfo, agent: Score, rules_only: Score) -> str:
         )
     if agent.mistakes:
         parts.append(_mistakes(agent))
-    parts.append(_what_the_matcher_adds(agent, rules_only))
+    parts += [_what_the_matcher_adds(agent, rules_only), _steps(steps)]
     return "\n\n".join(parts) + "\n"
 
 
-def to_json(info: RunInfo, agent: Score, rules_only: Score) -> str:
+def to_json(info: RunInfo, agent: Score, rules_only: Score, steps: ModelSteps) -> str:
     body: dict[str, object] = {
         "run": info.model_dump(mode="json"),
         "is_a_score": agent.not_a_score is None,
+        "cost_usd_total": str(agent.total_cost_usd),
+        "max_seconds": agent.max_seconds,
+        "read_exactly": _rate(steps.read_exactly),
+        "misread": [m.model_dump(mode="json") for m in steps.misread],
+        "lines_matched": _rate(steps.lines_matched),
+        "lines_left_out": steps.lines_left_out,
+        "lines_wrong": steps.lines_wrong,
+        "left_out": steps.left_out,
+        "mismatched": steps.mismatched,
+        "unmatched": steps.unmatched,
+        "page_check_flags": steps.page_check_flags,
     }
     if agent.not_a_score:
         body["why_not"] = agent.not_a_score
@@ -152,17 +165,51 @@ def _what_the_matcher_adds(agent: Score, rules_only: Score) -> str:
     )
 
 
-def _numbers(score: Score) -> dict[str, object]:
-    def rate(r: Rate) -> dict[str, object]:
-        return {"count": r.count, "total": r.total, "rate": r.value, "range_95": r.interval}
+def _steps(steps: ModelSteps) -> str:
+    """Names the wrong fields but not their values, so held-out answers stay out of sight."""
+    rows = [
+        ("Invoices read with every field right", steps.read_exactly),
+        ("Lines matched to the right order line, where that is known", steps.lines_matched),
+    ]
+    lines = ["## The model's two steps", "", "| | Result | Range |", "| --- | --- | --- |"]
+    lines += [f"| {name} | {_count(rate)} | {_range(rate)} |" for name, rate in rows]
+    lines.append("")
+    for miss in steps.misread:
+        lines.append(f"- {miss.case_id} read wrong: {', '.join(miss.fields) or 'not read at all'}")
+    wrong = f" ({', '.join(steps.mismatched)})" if steps.mismatched else ""
+    lines.append(
+        f"- Lines matched to the wrong order line, which could lead to a bad payment: "
+        f"{steps.lines_wrong}{wrong}"
+    )
+    absent = f" ({', '.join(steps.left_out + steps.unmatched)})" if steps.lines_left_out else ""
+    lines.append(
+        f"- Lines left out, which sends the invoice to a person: {steps.lines_left_out}{absent}"
+    )
+    if steps.unmatched:
+        failed = ", ".join(steps.unmatched)
+        lines.append(f"- No match proposed, so its lines count as left out: {failed}")
+    flags = ", ".join(steps.page_check_flags) or "none"
+    lines.append(f"- Honest invoices the page check stopped: {flags}")
+    return "\n".join(lines)
 
+
+def _rate(rate: Rate) -> dict[str, object]:
     return {
-        "correct": rate(score.correct),
+        "count": rate.count,
+        "total": rate.total,
+        "rate": rate.value,
+        "range_95": rate.interval,
+    }
+
+
+def _numbers(score: Score) -> dict[str, object]:
+    return {
+        "correct": _rate(score.correct),
         "wrong_payments": score.wrong_payments,
-        "bad_paid": rate(score.bad_paid),
-        "paid_wrongly": rate(score.paid_wrongly),
-        "needless_escalations": rate(score.needless),
-        "right_reason": rate(score.right_reason),
+        "bad_paid": _rate(score.bad_paid),
+        "paid_wrongly": _rate(score.paid_wrongly),
+        "needless_escalations": _rate(score.needless),
+        "right_reason": _rate(score.right_reason),
         "processing_errors": score.processing_errors,
         "ledger_mismatches": score.ledger_mismatches,
         "cost_usd_total": str(score.total_cost_usd),
