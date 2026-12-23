@@ -12,6 +12,15 @@ Read `docs/pieces.md` for the piece you were given. It lists what each piece own
 - No employer data, names or document formats. All data is made up.
 - No secrets in code, tests, logs or pull requests.
 
+## Spending on the Claude API
+
+Noah pays for this from a small balance.
+
+- Build and test with fake replies, which are free. Use Claude Haiku 5.5 when a real call is needed. It is the default in `settings.py`.
+- No workflow calls the API on a push. Paid runs start by hand or from a label.
+- Run 10 practice invoices before any full scoring run, and read the results first. Don't repeat a run if nothing changed.
+- Opus 5.6 is for one final comparison. If Haiku scores worse, measure it and tell Noah instead of switching.
+
 ## Working here
 
 - `models.py`, `access.py`, `cases.py`, `schema.sql` and the shapes in `pipeline.py` are shared by every piece. If yours needs a change there, make it small and say so at the top of the pull request.

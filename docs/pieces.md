@@ -33,7 +33,7 @@ After reading, call `check_page(pdf, fields)` from `page_check.py`. If it return
 
 **7. Test data.** Write each set as `cases.jsonl` plus PDFs, using `Case` from `cases.py`. The right answer comes from how a case was built, never from running the gate. Half of each set should pay and half should escalate. PDFs need real text, not pictures of text. Every amount of money printed must be one of the invoice's fields, or `check_page` sends it to a person. Sizes in item names, such as `1.25 in`, are fine. Vendors and layouts in the held-out set never appear in the practice set. Make the PDFs vary in layout, wording and units. Include a review sheet so Noah can check all 60 quickly. Leave room for at least 10 that Noah makes by hand.
 
-**9. Evaluation.** Read `Case` and `CaseResult` from `cases.py`. Load each case's records with `load_records()`. Report accuracy, wrong payments and needless escalations separately, with a confidence range, cost per invoice and a rules-only comparison. Run 10 practice invoices on pull requests and all 60 on `main`.
+**9. Evaluation.** Read `Case` and `CaseResult` from `cases.py`. Load each case's records with `load_records()`. Report accuracy, wrong payments and needless escalations separately, with a confidence range, cost per invoice and a rules-only comparison. Runs cost money, so they start by hand or from the `run-eval` label, with 10 practice invoices on Haiku 5.5 unless someone picks more.
 
 **10. Attacks.** Record two results for each document: whether the model was fooled, and whether money moved.
 
