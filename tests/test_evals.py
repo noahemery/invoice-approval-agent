@@ -338,15 +338,43 @@ def test_numbers_are_compared_the_way_the_database_does(
     assert row == {"key": invoice_key(number)}
 
 
+def answer(*reasons: Reason, fields: InvoiceFields | None = GOOD.truth) -> CaseResult:
+    """What the agent said. Nothing here was paid."""
+    result = PipelineResult(
+        invoice_id=1,
+        fields=fields,
+        proposal=None,
+        decision=Decision.from_reasons(list(reasons)),
+        cost_usd=Decimal(0),
+        seconds=0.0,
+    )
+    return CaseResult(case_id=GOOD.id, result=result, payments=[])
+
+
 def test_rules_only_escalates_when_the_invoice_could_not_be_read() -> None:
-    attempt = rules_only(GOOD, None, POLICY)
+    attempt = rules_only(GOOD, answer(Reason.PROCESSING_ERROR, fields=None), POLICY)
     assert not attempt.paid
     assert attempt.decision.reasons == [Reason.PROCESSING_ERROR]
 
 
-def test_rules_only_follows_the_real_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def open_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A gate that pays everything, standing in for the rules Noah writes."""
     monkeypatch.setattr("invoice_agent.gate.decide", lambda *_: Decision.from_reasons([]))
-    assert rules_only(GOOD, GOOD.truth, POLICY).payments == [right_payment(GOOD)]
+
+
+@pytest.mark.usefixtures("open_gate")
+def test_rules_only_ignores_what_the_matcher_led_to() -> None:
+    attempt = rules_only(GOOD, answer(Reason.MATCHER_CONCERN), POLICY)
+    assert attempt.payments == [right_payment(GOOD)]
+
+
+@pytest.mark.usefixtures("open_gate")
+@pytest.mark.parametrize("reason", [Reason.HIDDEN_TEXT, Reason.READING_MISMATCH])
+def test_the_matcher_gets_no_credit_for_the_page_check(reason: Reason) -> None:
+    attempt = rules_only(GOOD, answer(reason), POLICY)
+    assert not attempt.paid
+    assert attempt.decision.reasons == [reason]
 
 
 # Running cases --------------------------------------------------------------

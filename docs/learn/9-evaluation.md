@@ -13,7 +13,7 @@ An invoice is over the limit, so the right answer is to escalate, but the agent 
 1. Start in `evals/run.py` at `_run_one()`. It empties the test database, loads that case's records, runs the agent, then looks for new rows in the payments table. It finds one and keeps its details.
 2. In `evals/score.py`, `judge()` compares that with the right answer and returns `PAID_BAD_INVOICE`. Every invoice gets exactly one of four verdicts.
 3. `score()` adds up the verdicts. It refuses to continue if any case has no result.
-4. `rules_only()` in `evals/baseline.py` takes the same reading of the invoice, matches it by plain text, and asks the same payment gate.
+4. `rules_only()` in `evals/baseline.py` takes the same reading of the invoice and keeps the page check's answer if that stopped it. Otherwise it matches it by plain text, and asks the same payment gate.
 5. `to_markdown()` in `evals/report.py` writes the page you see on GitHub. `evals/__main__.py` then fails the run, because one wrong payment is enough to fail.
 
 ## Why it's built this way
@@ -42,5 +42,5 @@ No. If none of 30 bad invoices were paid, the true rate could still be up to abo
 
 <details><summary>How do you know the AI is worth its cost?</summary>
 
-The report compares it with plain text matching, using the same reading of each invoice and the same gate. The only difference is the matcher, so the gap between the two is what the matcher adds. If the gap is small, the honest answer is to drop it.
+The report compares it with plain text matching, using the same reading of each invoice, the same page check and the same gate. The only difference is the matcher, so the gap between the two is what the matcher adds. If the gap is small, the honest answer is to drop it.
 </details>

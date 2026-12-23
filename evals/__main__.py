@@ -30,9 +30,9 @@ def evaluate(folder: Path, limit: int | None, out: Path, process: Process) -> Sc
     results = run_cases(folder, cases, process, admin_url)
 
     policy = load_policy(ROOT / "config" / "policy.toml")
-    read = {r.case_id: r.result.fields for r in results}
+    by_id = {r.case_id: r for r in results}
     agent = score(cases, [Attempt.from_result(r) for r in results])
-    plain = score(cases, [rules_only(c, read[c.id], policy) for c in cases])
+    plain = score(cases, [rules_only(c, by_id[c.id], policy) for c in cases])
 
     info = RunInfo(dataset=folder.name, model=settings.MODEL, commit=_commit(), at=now)
     out.mkdir(parents=True, exist_ok=True)
