@@ -5,8 +5,10 @@ on:
     paths: &paths
       - finetune/**
       - src/invoice_agent/cases.py
+      - src/invoice_agent/llm.py
       - src/invoice_agent/models.py
       - src/invoice_agent/pipeline.py
+      - src/invoice_agent/reader.py
       - pyproject.toml
       - .github/workflows/finetune.yml
   pull_request:

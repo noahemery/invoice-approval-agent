@@ -26,6 +26,8 @@ DAILY_UPLOAD_LIMIT=10 uv run --env-file .env uvicorn invoice_agent.web:app
 - **GitHub holds no AWS key.** For each deploy it proves which repository and branch it is, and AWS gives it access for about an hour. A stored key would work until someone noticed it had leaked.
 - **Permissions live in a separate template.** The deploy role can update one function but can't create or change roles, so a bad deploy can't give itself more power.
 
+- **The samples can be paid again and again.** Once a sample is paid, the next visitor would get "already paid". So the demo undoes visitors' payments after 15 minutes. The page's account can't delete payments, so the owner gives it one function that does only this. Real databases never get that function, and the audit log keeps everything.
+
 ## Break it
 
 In `claim_upload()`, delete `WHERE today.used < %s` and the `[limit],` value below it. Run the tests. `test_uploads_stop_at_the_daily_limit` and `test_visitors_at_the_same_moment_cannot_pass_the_limit` should fail.

@@ -22,7 +22,14 @@ Nothing here is live yet. The Deploy workflow only runs when someone starts it b
    - `ADMIN_DATABASE_URL`: the address Neon gives you, without `-pooler` in it.
    - `DATABASE_URL`: the same address with the user changed to `invoice_app` and a new password from `openssl rand -hex 24`.
 
-   Run `uv run --env-file .env invoice-agent setup-db`. Change `.env` back to the local addresses afterwards.
+   Then run these from the repository's folder, and change `.env` back to the local addresses afterwards:
+
+   ```sh
+   uv run --env-file .env invoice-agent setup-db
+   uv run --env-file .env invoice-agent load-demo
+   ```
+
+   `load-demo` adds the made-up company behind the sample invoices. It refuses a database that already has records. To load the samples again later, make a new database.
 3. **Permissions.** In the AWS console, open CloudFormation, create a stack named `invoice-agent-account`, and upload `account.yaml`. Enter your email for the cost alert. When it finishes, open **Outputs** and copy `DeployRoleArn`.
 4. **Secrets.** In AWS Systems Manager, open Parameter Store. Create each of these as a **SecureString** with the default key:
    - `/invoice-agent/DATABASE_URL`: the `invoice_app` address from step 2, never the owner's.

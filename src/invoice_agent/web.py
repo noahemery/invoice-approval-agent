@@ -12,12 +12,12 @@ from pathlib import Path
 from starlette.applications import Starlette
 from starlette.middleware import Middleware
 from starlette.requests import Request
-from starlette.responses import JSONResponse, PlainTextResponse, Response
+from starlette.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from starlette.routing import Mount, Route
 from starlette.staticfiles import StaticFiles
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from invoice_agent import db, settings
+from invoice_agent import db, demo, settings
 from invoice_agent.models import Reason
 from invoice_agent.pipeline import PipelineResult, process_invoice
 
@@ -122,6 +122,7 @@ async def upload(request: Request) -> Response:
         allowed = await asyncio.to_thread(claim_upload, settings.app_database_url(), limit)
         if not allowed:
             raise Refused(429, "The demo has reached its daily limit. Please try again tomorrow.")
+        await asyncio.to_thread(demo.undo_old_payments, settings.app_database_url())
         async with asyncio.timeout(PIPELINE_SECONDS):
             # The visitor's file name is untrusted and not needed, so it's never read.
             result = await process_invoice(pdf, f"upload-{uuid.uuid4()}.pdf")
@@ -132,6 +133,20 @@ async def upload(request: Request) -> Response:
         # Includes a failed count: without it there is no spending limit, so nothing runs.
         log.exception("upload failed")
         return JSONResponse({"error": "Something went wrong. Please try again later."}, 500)
+
+
+async def samples(request: Request) -> Response:
+    """The sample invoices to offer. None when the practice set isn't in the image."""
+    offered = demo.SAMPLES if demo.PRACTICE.exists() else {}
+    return JSONResponse([{"id": id, "label": label} for id, label in offered.items()])
+
+
+async def sample_pdf(request: Request) -> Response:
+    """Only the listed samples, so the address can't be used to reach other files."""
+    case_id = request.path_params["case_id"]
+    if case_id not in demo.SAMPLES:
+        return PlainTextResponse("Not found", 404)
+    return FileResponse(demo.PRACTICE / "pdfs" / f"{case_id}.pdf", media_type="application/pdf")
 
 
 async def health(request: Request) -> Response:
@@ -156,6 +171,8 @@ app = Starlette(
     routes=[
         Route("/health", health),
         Route("/invoices", upload, methods=["POST"]),
+        Route("/samples", samples),
+        Route("/samples/{case_id}.pdf", sample_pdf),
         Mount("/", StaticFiles(directory=Path(__file__).parent / "page", html=True)),
     ],
     middleware=[Middleware(AddHeaders)],

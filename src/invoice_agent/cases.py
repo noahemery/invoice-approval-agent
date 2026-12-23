@@ -97,12 +97,23 @@ def load_records(conn: psycopg.Connection[DictRow], records: Records) -> None:
     if not conn.info.dbname.endswith("_test"):
         raise ValueError("load_records empties the database, so its name must end in _test")
     conn.execute("TRUNCATE vendors, purchase_orders, invoices CASCADE")
+    insert_records(conn, records)
+
+
+def insert_records(conn: psycopg.Connection[DictRow], records: Records) -> None:
+    """Add these records to a database that doesn't have them yet. Needs the database owner."""
     for vendor in records.vendors:
         conn.execute(
             "INSERT INTO vendors (id, name, bank_account, approved) "
             "OVERRIDING SYSTEM VALUE VALUES (%s, %s, %s, %s)",
             [vendor.id, vendor.name, vendor.bank_account, vendor.approved],
         )
+    # Ids given by hand don't move the counter, so the next new vendor would clash with one.
+    # It only goes up, because a rollback brings old vendors back but not the counter.
+    conn.execute(
+        "SELECT setval('vendors_id_seq', greatest(max(vendors.id), max(last_value))) "
+        "FROM vendors_id_seq LEFT JOIN vendors ON true"
+    )
     for order in records.purchase_orders:
         conn.execute(
             "INSERT INTO purchase_orders (po_number, vendor_id, status) VALUES (%s, %s, %s)",

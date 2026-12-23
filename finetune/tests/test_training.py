@@ -77,7 +77,12 @@ def test_the_check_uses_vendors_the_model_never_saw(training_set: Path) -> None:
 
 
 def test_a_set_with_training_vendors_is_refused() -> None:
-    with pytest.raises(SystemExit, match="1 vendors here were in the training data"):
+    with pytest.raises(SystemExit, match="2 vendors here were in the training data"):
         read_local.refuse_seen_vendors(
-            [make_case(1, "BIRCH & CO"), make_case(2, "New Vendor")], {"vendors": ["Birch & Co"]}
+            [
+                make_case(1, "BIRCH & CO"),
+                make_case(2, "Birch and Co., Inc."),
+                make_case(3, "Birchwood Co"),
+            ],
+            {"vendors": ["Birch & Co"]},
         )

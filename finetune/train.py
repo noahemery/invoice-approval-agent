@@ -6,6 +6,7 @@ uv run python train.py --data ../data/train --out runs/first
 import argparse
 import json
 import random
+import re
 import time
 from pathlib import Path
 from typing import Any
@@ -22,6 +23,7 @@ from invoice_agent.cases import Case, load_cases
 BASE_MODEL = "Qwen/Qwen3.5-4B"
 NEVER_TRAIN_ON = {"heldout", "practice", "attacks"}
 RUN_FILE = "run.json"
+COMPANY_ENDINGS = {"and", "co", "company", "corp", "corporation", "inc", "llc", "ltd"}
 
 
 def pick_dtype() -> torch.dtype:
@@ -35,17 +37,25 @@ def load_training_cases(folder: Path) -> list[Case]:
     return load_cases(folder)
 
 
+def vendor_key(name: str) -> str:
+    """One key for the ways a name gets printed: "Birch & Co., Inc." and "BIRCH AND CO"."""
+    words = re.findall(r"\w+", name.casefold().replace("&", " and "))
+    while len(words) > 1 and words[-1] in COMPANY_ENDINGS:
+        words.pop()
+    return "".join(words)
+
+
 def split_by_vendor(
     cases: list[Case], check_share: float, seed: int
 ) -> tuple[list[Case], list[Case]]:
     """Hold back whole vendors, so the check measures new vendors and not remembered ones."""
-    vendors = sorted({case.truth.vendor_name for case in cases})
+    vendors = sorted({vendor_key(case.truth.vendor_name) for case in cases})
     if len(vendors) < 2:
         raise SystemExit("training needs at least two vendors, one of them to check against")
     random.Random(seed).shuffle(vendors)
     held_back = set(vendors[: max(1, round(len(vendors) * check_share))])
-    train = [case for case in cases if case.truth.vendor_name not in held_back]
-    check = [case for case in cases if case.truth.vendor_name in held_back]
+    train = [case for case in cases if vendor_key(case.truth.vendor_name) not in held_back]
+    check = [case for case in cases if vendor_key(case.truth.vendor_name) in held_back]
     return train, check
 
 

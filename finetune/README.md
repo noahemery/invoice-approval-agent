@@ -33,7 +33,7 @@ You need an NVIDIA GPU and [uv](https://docs.astral.sh/uv/). The first run downl
    uv run python train.py --data ../data/train --out runs/first
    ```
 
-4. Try the comparison on 10 practice invoices and read the results. `read_claude.py` costs money and needs `ANTHROPIC_API_KEY`. It uses Haiku 5.5 and 10 invoices unless you ask for more. Use what the GPU really costs per hour.
+4. Try the comparison on 10 practice invoices and read the results. `read_claude.py` costs money and needs `ANTHROPIC_API_KEY`. It uses Haiku 5.5, reads 10 invoices and stops at $1 unless you ask for more. Use what the GPU really costs per hour.
 
    ```sh
    uv run python read_claude.py --data ../data/practice --out runs/haiku-practice.jsonl
@@ -58,14 +58,15 @@ Make changes using `data/practice`, and run `data/heldout` only for the final nu
 ## What the comparison counts
 
 - **Every field right** is the main number. One wrong digit makes the whole invoice wrong.
-- **Cost** is tokens times list price for Claude, and reading time times the hourly price for the GPU. Loading the model, idle time and training are extra, so report them next to it.
-- **Claude reads the PDF,** as it does in the agent. The small model reads the text inside the PDF. Add `--send text` to `read_claude.py` to give both the same input.
+- **Cost** is what the calls cost at list price for Claude, and reading time times the hourly price for the GPU. Loading the model, idle time and training are extra, so report them next to it.
+- **Claude is scored as the agent uses it:** the same reader, prompt and PDF. The small model has its own prompt and sees only the text inside the PDF.
 
 ## Limits
 
 - A scanned invoice has no text to extract, so the small model can't read it. It counts as a miss.
 - Hidden text in a PDF is extracted too. The payment gate still makes the decision, but this model hasn't been tested on the attack documents.
 - Claude's replies are forced into the right shape and the small model's are not. A malformed reply counts as a miss.
+- Claude may decline an unclear invoice. That counts as a miss too, though in the agent it safely sends the invoice to a person.
 
 ## Check it
 

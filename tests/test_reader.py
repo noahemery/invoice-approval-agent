@@ -92,6 +92,7 @@ def test_a_reply_with_doubts_fails_even_if_it_has_fields() -> None:
         {"total": "0.30 0.40"},
         {"total": "5 USD or 6"},
         {"total": "0.30%"},
+        {"total": "0.30 CR"},
         {"total": "-$0.30"},
         {"total": "0.305"},
         {"invoice_number": "  "},
@@ -120,7 +121,8 @@ def test_amounts_copied_as_printed_are_understood(printed: str, value: str) -> N
 
 
 @pytest.mark.parametrize(
-    ("printed", "value"), [("10 each", "10"), ("1,000 ft.", "1000"), ("7.25 hrs", "7.25")]
+    ("printed", "value"),
+    [("10 each", "10"), ("1,000 ft.", "1000"), ("7.25 hrs", "7.25"), ("5 kg", "5")],
 )
 def test_a_quantity_can_carry_its_unit(printed: str, value: str) -> None:
     line = {"description": "Bolts", "quantity": printed, "unit_price": "0.10", "amount": "0.30"}
@@ -128,7 +130,10 @@ def test_a_quantity_can_carry_its_unit(printed: str, value: str) -> None:
     assert fields.lines[0].quantity == Decimal(value)
 
 
-@pytest.mark.parametrize("printed", ["2 x 5", "2 boxes of 5", "10each5", "ten"])
+@pytest.mark.parametrize(
+    "printed",
+    ["2 x 5", "2 boxes of 5", "10each5", "ten", "5 thousand", "5  Hundred", "5 K", "5 M.", "5 C"],
+)
 def test_an_unclear_quantity_fails(printed: str) -> None:
     line = {"description": "Bolts", "quantity": printed, "unit_price": "0.10", "amount": "0.30"}
     with pytest.raises(ValidationError):

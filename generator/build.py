@@ -407,8 +407,8 @@ def wrong_order_number(draft: Draft) -> Plan:
     po_number = draft.order(lines)
     draft.receive(po_number, _quantities(lines))
     printed = _missing_order_number(draft)
-    why = f"It names {printed}, which doesn't exist. The items match {po_number} instead."
-    return Plan(draft.invoice(lines, printed), [Reason.PO_NUMBER_MISMATCH], why)
+    why = f"No order is numbered {printed}. The items fit {po_number}, but a person should confirm."
+    return Plan(draft.invoice(lines, printed), [Reason.PO_NOT_FOUND], why)
 
 
 def closed_order(draft: Draft) -> Plan:
