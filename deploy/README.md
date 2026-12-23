@@ -6,7 +6,7 @@ Nothing here is live yet. The Deploy workflow only runs when someone starts it b
 | --- | --- |
 | `account.yaml` | Created once by Noah: permissions, image storage, log, cost alert |
 | `app.yaml` | The function and its public address. The Deploy workflow manages it. |
-| `start.py` | Loads secrets when the page starts on AWS |
+| `start.py` | Loads secrets on AWS, then starts the tool server and the page |
 | `check_image.py` | Runs the image in AWS's own Lambda emulator. CI does this on each pull request. |
 
 ## Before you start

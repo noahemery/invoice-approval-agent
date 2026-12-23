@@ -14,6 +14,15 @@ import urllib.request
 from typing import Any
 
 PORT = 9000
+SETTINGS = {
+    "DAILY_UPLOAD_LIMIT": "1",
+    "INTAKE_TOKEN": "intake-token-for-this-check-only",
+    "MATCHER_TOKEN": "matcher-token-for-this-check-only",
+    "GATE_TOKEN": "gate-token-for-this-check-only-123",
+    # Nothing listens at this address, so the check never calls or pays for Claude.
+    "ANTHROPIC_API_KEY": "not-a-real-key",
+    "ANTHROPIC_BASE_URL": "http://127.0.0.1:1",
+}
 
 
 def request(method: str, path: str, body: bytes = b"", content_type: str = "") -> dict[str, Any]:
@@ -62,7 +71,7 @@ def wait_until_up() -> None:
 def main(image: str, emulator: str) -> None:
     command = ["docker", "run", "--detach", "--network=host", "--read-only", "--tmpfs=/tmp"]
     command += ["--volume", f"{os.path.abspath(emulator)}:/rie:ro", "--entrypoint=/rie"]
-    command += ["--env=DATABASE_URL", "--env=DAILY_UPLOAD_LIMIT=1", image]
+    command += ["--env=DATABASE_URL", *(f"--env={k}={v}" for k, v in SETTINGS.items()), image]
     # Lambda runs the image's own command, so pass the same one to the emulator.
     inspect = ["docker", "inspect", "--format={{json .Config.Cmd}}", image]
     command += ["--runtime-interface-emulator-address", f"127.0.0.1:{PORT}"]

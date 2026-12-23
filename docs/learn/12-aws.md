@@ -12,9 +12,10 @@ It puts the agent behind a public web page where anyone can upload an invoice an
 4. `process_invoice()` does the real work: read, match, decide. The page knows nothing deeper than that.
 5. `describe()` turns the result into plain words, and `page/page.js` shows them.
 
-On AWS, a small adapter inside the container turns Lambda's events into ordinary web requests. The same page therefore runs on a laptop:
+On AWS, `deploy/start.py` runs both the tool server and the page in one container. Only the page can be reached from outside. A small adapter turns Lambda's events into ordinary web requests, so the same page runs on a laptop. Start each of these in its own terminal:
 
 ```sh
+uv run --env-file .env invoice-agent serve
 uv run --env-file .env uvicorn invoice_agent.web:app
 ```
 
