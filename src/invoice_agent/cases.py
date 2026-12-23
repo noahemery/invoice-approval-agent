@@ -89,6 +89,8 @@ def load_records(conn: psycopg.Connection[DictRow], records: Records) -> None:
             "OVERRIDING SYSTEM VALUE VALUES (%s, %s, %s, %s)",
             [vendor.id, vendor.name, vendor.bank_account, vendor.approved],
         )
+    # Ids given by hand don't move the counter, so the next new vendor would clash with one.
+    conn.execute("SELECT setval(pg_get_serial_sequence('vendors', 'id'), max(id)) FROM vendors")
     for order in records.purchase_orders:
         conn.execute(
             "INSERT INTO purchase_orders (po_number, vendor_id, status) VALUES (%s, %s, %s)",

@@ -114,7 +114,12 @@ Item = tuple[str, str, str]  # description, quantity, unit price
 
 
 def _supplier(name: str, **changes: Any) -> Vendor:
-    fields = {"id": 1, "name": name, "bank_account": SUPPLIER_ACCOUNT, "approved": True}
+    fields: dict[str, Any] = {
+        "id": 1,
+        "name": name,
+        "bank_account": SUPPLIER_ACCOUNT,
+        "approved": True,
+    }
     return Vendor(**(fields | changes))
 
 

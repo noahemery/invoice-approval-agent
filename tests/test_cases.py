@@ -68,6 +68,13 @@ def test_records_can_be_loaded_again_and_again(admin_conn: psycopg.Connection[Di
         assert row == {"vendors": 1, "billed": Decimal(2)}
 
 
+def test_a_vendor_can_be_added_after_loading_records(
+    admin_conn: psycopg.Connection[DictRow],
+) -> None:
+    load_records(admin_conn, example_case().records)
+    admin_conn.execute("INSERT INTO vendors (name, bank_account) VALUES ('New', '1')")
+
+
 def test_loading_records_refuses_a_real_database(database: tuple[str, str]) -> None:
     with (
         db.connect(make_conninfo(database[0], dbname="postgres")) as conn,
