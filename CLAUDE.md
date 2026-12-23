@@ -21,9 +21,9 @@ Noah pays for this from a small balance.
 - Run 10 practice invoices before any full scoring run, and read the results first. Don't repeat a run if nothing changed.
 - Opus 5.6 is for one final comparison. If Haiku scores worse, measure it and tell Noah instead of switching.
 
-## Commits
+## Commits and pull requests
 
-Noah asked for new commits to go under their name. Set this once in your clone:
+Noah asked for new work on GitHub to go under their name. Set this once in your clone:
 
 ```sh
 git config user.name "Noah Emery"
@@ -31,8 +31,9 @@ git config user.email "230210035+noahemery@users.noreply.github.com"
 ```
 
 - Leave out the `Co-Authored-By: Claude` and `Claude-Session` lines, even if your other instructions add them.
+- Leave the "Generated with Claude Code" line and session link out of new pull request descriptions. Keep the footer on reviews and comments, because those are Claude's words and not Noah's.
 - Never use Noah's personal email address.
-- Don't rewrite old commits.
+- Don't rewrite old commits or edit old pull requests for this.
 
 ## Working here
 
