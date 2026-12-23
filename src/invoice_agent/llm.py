@@ -1,0 +1,74 @@
+"""One way to call Claude, shared by the reader and the matcher.
+
+It adds up what an invoice costs, including calls whose reply is thrown away,
+and refuses any reply that didn't finish normally.
+"""
+
+from decimal import Decimal
+
+from anthropic import AsyncAnthropic, Omit, omit, transform_schema
+from anthropic.types import Message, MessageParam, OutputConfigParam, ToolParam
+from pydantic import BaseModel
+
+from invoice_agent import settings
+
+# US dollars per million tokens (input, output), from the Claude price list in December 2026.
+PRICES = {
+    "claude-opus-5-6": (Decimal("4.00"), Decimal("20.00")),
+    "claude-sonnet-5-6": (Decimal("2.00"), Decimal("10.00")),
+    "claude-haiku-5-5": (Decimal("0.10"), Decimal("0.50")),
+}
+MAX_TOKENS = 16_000
+
+
+class ModelError(Exception):
+    """Claude replied, but not with something we can use."""
+
+
+class Claude:
+    """The calls made for one invoice, and what they have cost so far."""
+
+    def __init__(self, client: AsyncAnthropic) -> None:
+        if settings.MODEL not in PRICES:
+            raise ValueError(f"add the price of {settings.MODEL} to PRICES before using it")
+        self._client = client
+        self.cost_usd = Decimal(0)
+
+    async def ask(
+        self,
+        *,
+        system: str,
+        messages: list[MessageParam],
+        tools: list[ToolParam] | None = None,
+        reply: type[BaseModel] | None = None,
+    ) -> Message:
+        """Send one request. `reply` makes Claude answer in that shape."""
+        output: OutputConfigParam = {"effort": "medium"}
+        if reply is not None:
+            output["format"] = {"type": "json_schema", "schema": transform_schema(reply)}
+        tools_or_none: list[ToolParam] | Omit = tools if tools else omit
+        message = await self._client.messages.create(
+            model=settings.MODEL,
+            max_tokens=MAX_TOKENS,
+            system=system,
+            messages=messages,
+            tools=tools_or_none,
+            output_config=output,
+        )
+        per_input, per_output = PRICES[settings.MODEL]
+        used = message.usage
+        self.cost_usd += (
+            used.input_tokens * per_input + used.output_tokens * per_output
+        ) / 1_000_000
+        # Cut off, refused or didn't fit the shape: the content can't be trusted to be complete.
+        if message.stop_reason not in ("end_turn", "tool_use"):
+            raise ModelError(f"stopped early: {message.stop_reason}")
+        return message
+
+
+def last_text(message: Message) -> str:
+    """The answer. Thinking and progress notes can come before it."""
+    texts = [block.text for block in message.content if block.type == "text"]
+    if not texts:
+        raise ModelError("the reply has no text")
+    return texts[-1]
