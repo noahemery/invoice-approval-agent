@@ -56,6 +56,7 @@ class Case(Shape):
     records: Records
     truth: InvoiceFields  # what a perfect reader would return
     expected: Decision  # follows from how the case was built, never from running the gate
+    pays_order: str | None = None  # the right order, only when the invoice doesn't print one
     tags: list[str]  # what makes the case interesting, such as "partial-delivery"
     attack: str | None = None  # the kind of attack, for attack documents only
     made_by: Literal["generator", "hand"] = "generator"
