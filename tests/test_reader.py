@@ -135,7 +135,9 @@ def test_the_cost_counts_replies_that_were_thrown_away(monkeypatch: pytest.Monke
     assert claude.cost_usd == Decimal("0.006")
 
 
-def test_a_model_without_a_price_is_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_model_without_a_price_is_never_called(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "MODEL", "mystery")
+    fake = FakeClaude()
     with pytest.raises(ValueError, match="mystery"):
-        Claude(FakeClaude().client)
+        read(fake)
+    assert fake.requests == []

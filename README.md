@@ -19,7 +19,7 @@ All data access goes through one MCP server that checks permissions per tool and
 | Database, shared data shapes, append-only audit log | Working |
 | MCP server with per-tool permissions | Working |
 | Payment rules | Not started. Every invoice escalates until they exist. |
-| Reader and matcher | Not started |
+| Reader and matcher | Working with made-up model replies. Not yet measured on real invoices. |
 | Measured accuracy | Not measured yet |
 | Prompt injection tests | Not started |
 | AWS deployment | Not started |

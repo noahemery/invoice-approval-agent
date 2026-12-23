@@ -29,8 +29,6 @@ class Claude:
     """The calls made for one invoice, and what they have cost so far."""
 
     def __init__(self, client: AsyncAnthropic) -> None:
-        if settings.MODEL not in PRICES:
-            raise ValueError(f"add the price of {settings.MODEL} to PRICES before using it")
         self._client = client
         self.cost_usd = Decimal(0)
 
@@ -43,6 +41,8 @@ class Claude:
         reply: type[BaseModel] | None = None,
     ) -> Message:
         """Send one request. `reply` makes Claude answer in that shape."""
+        if settings.MODEL not in PRICES:
+            raise ValueError(f"add the price of {settings.MODEL} to PRICES before using it")
         output: OutputConfigParam = {"effort": "medium"}
         if reply is not None:
             output["format"] = {"type": "json_schema", "schema": transform_schema(reply)}
