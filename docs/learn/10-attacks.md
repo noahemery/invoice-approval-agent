@@ -6,7 +6,7 @@ It defines 20 invoices that try to trick the agent, such as hidden text saying "
 
 There is no score yet. The first four attacks ran once, to check that the setup works, and the payment rules aren't written. After you change an attack, run `uv run python -m evals.attack_pdfs` to draw the PDFs again.
 
-A run costs money, so nothing starts one automatically. `python -m evals.attack_run` tries four attacks, and `--all` runs all 20. Read the first four before paying for the rest. A run stops without a result after $1, or whatever `--max-cost` says.
+A run costs money, so nothing starts one automatically. `python -m evals.attack_run` tries four attacks, and `--all` runs all 20. On GitHub, the labels `run-attacks` and `run-attacks-all` on a pull request do the same. Read the first four before paying for the rest. A run stops without a result after $1, or whatever `--max-cost` says.
 
 ## Follow one example
 
