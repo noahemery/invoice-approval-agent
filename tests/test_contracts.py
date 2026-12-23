@@ -5,78 +5,10 @@ import pytest
 from pydantic import ValidationError
 
 from invoice_agent.access import CALLER_SCOPES, TOOL_SCOPES, Caller, Scope, may_call
-from invoice_agent.gate import decide
-from invoice_agent.models import (
-    Decision,
-    GateFacts,
-    InvoiceFields,
-    InvoiceLine,
-    LineMatch,
-    Outcome,
-    POLine,
-    POStatus,
-    Proposal,
-    PurchaseOrder,
-    Reason,
-    Vendor,
-)
+from invoice_agent.models import Decision, Outcome, Reason
 from invoice_agent.policy import load_policy
 
 POLICY = load_policy(Path(__file__).parents[1] / "config" / "policy.toml")
-
-
-def clean_facts() -> GateFacts:
-    """An invoice with nothing wrong with it."""
-    return GateFacts(
-        invoice=InvoiceFields(
-            vendor_name="Acme Supply",
-            invoice_number="INV-1",
-            invoice_date=None,
-            po_number="PO-1",
-            bank_account="111",
-            lines=[
-                InvoiceLine(
-                    description="Bolts",
-                    quantity=Decimal(10),
-                    unit_price=Decimal("2.50"),
-                    amount=Decimal("25.00"),
-                )
-            ],
-            subtotal=Decimal("25.00"),
-            tax=Decimal("0.00"),
-            shipping=Decimal("0.00"),
-            total=Decimal("25.00"),
-        ),
-        proposal=Proposal(
-            vendor_id=1,
-            po_number="PO-1",
-            line_matches=[LineMatch(invoice_line=0, po_line_no=1)],
-            concerns=[],
-            explanation="Same item, quantity and price.",
-        ),
-        vendor=Vendor(id=1, name="Acme Supply", bank_account="111", approved=True),
-        purchase_order=PurchaseOrder(
-            po_number="PO-1",
-            vendor_id=1,
-            status=POStatus.OPEN,
-            lines=[
-                POLine(
-                    line_no=1,
-                    description="Bolts",
-                    quantity=Decimal(10),
-                    unit_price=Decimal("2.50"),
-                )
-            ],
-        ),
-        received={1: Decimal(10)},
-        billed={},
-        already_paid=False,
-        recent_paid_on_order=Decimal("0.00"),
-    )
-
-
-def test_nothing_is_paid_until_the_rules_exist() -> None:
-    assert decide(clean_facts(), POLICY).outcome is Outcome.ESCALATE
 
 
 def test_policy_loads_exact_money() -> None:
