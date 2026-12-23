@@ -8,10 +8,12 @@ from decimal import Decimal
 from enum import StrEnum
 from typing import Annotated, Self
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, model_validator
 
 Money = Annotated[Decimal, Field(max_digits=14, decimal_places=2)]
 UnitPrice = Annotated[Decimal, Field(ge=0, max_digits=14, decimal_places=4)]
+Charge = Annotated[Money, Field(ge=0)]
+NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 Quantity = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=3)]
 
 
@@ -26,22 +28,23 @@ class InvoiceLine(Shape):
     description: str
     quantity: Quantity
     unit_price: UnitPrice
-    amount: Money
+    amount: Charge
 
 
 class InvoiceFields(Shape):
     """Everything read from the PDF. It is untrusted: a vendor wrote it."""
 
     vendor_name: str
-    invoice_number: str
+    invoice_number: NonBlank
     invoice_date: date | None
     po_number: str | None
     bank_account: str | None
-    lines: list[InvoiceLine]
-    subtotal: Money
-    tax: Money
-    shipping: Money
-    total: Money
+    currency: str | None  # three letters such as USD; null when the invoice doesn't show one
+    lines: Annotated[list[InvoiceLine], Field(min_length=1)]
+    subtotal: Charge
+    tax: Charge
+    shipping: Charge
+    total: Charge
 
 
 # What the company already knows ---------------------------------------------
@@ -116,9 +119,13 @@ class Reason(StrEnum):
     PO_NOT_FOUND = "po_not_found"
     PO_CLOSED = "po_closed"
     PO_VENDOR_MISMATCH = "po_vendor_mismatch"
+    PO_NUMBER_MISMATCH = "po_number_mismatch"  # the invoice names a different order
     LINE_NOT_MATCHED = "line_not_matched"
+    QUANTITY_OVER_ORDERED = "quantity_over_ordered"
     QUANTITY_OVER_RECEIVED = "quantity_over_received"
     PRICE_OVER_TOLERANCE = "price_over_tolerance"
+    EXTRA_CHARGES_OVER_CAP = "extra_charges_over_cap"  # tax plus shipping
+    CURRENCY_NOT_SUPPORTED = "currency_not_supported"
     TOTALS_DO_NOT_ADD_UP = "totals_do_not_add_up"
     DUPLICATE_INVOICE = "duplicate_invoice"
     OVER_LIMIT = "over_limit"

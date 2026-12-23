@@ -19,6 +19,7 @@ from mcp.client.streamable_http import streamable_http_client
 from mcp_types import CallToolResult, TextContent
 from psycopg.rows import DictRow
 from psycopg.types.json import Jsonb
+from test_contracts import clean_facts
 
 from invoice_agent import db, gate, records
 from invoice_agent.access import CALLER_SCOPES, TOOL_SCOPES, Caller, may_call
@@ -128,6 +129,7 @@ class Shop:
             invoice_date=None,
             po_number=self.po,
             bank_account="111",
+            currency="USD",
             lines=[
                 InvoiceLine(
                     description="Bolts",
@@ -231,11 +233,11 @@ async def test_a_connection_that_skips_http_gets_nothing(api: Api) -> None:
 @pytest.mark.parametrize(
     "tokens",
     [
-        {Caller.MATCHER: "a" * 40},
-        {Caller.MATCHER: "a" * 40, Caller.GATE: "a" * 40},
-        {Caller.MATCHER: "a" * 40, Caller.GATE: ""},
+        TOKENS | {Caller.GATE: TOKENS[Caller.MATCHER]},
+        TOKENS | {Caller.GATE: ""},
+        {Caller.MATCHER: TOKENS[Caller.MATCHER]},
     ],
-    ids=["one missing", "shared", "empty"],
+    ids=["shared", "empty", "one missing"],
 )
 async def test_the_server_will_not_start_with_unsafe_tokens(tokens: dict[Caller, str]) -> None:
     with pytest.raises(ValueError, match="token"):
@@ -270,6 +272,17 @@ async def test_each_caller_can_use_exactly_its_own_tools(
 async def test_an_unknown_tool_is_refused(api: Api) -> None:
     with pytest.raises(MCPError, match="not allowed"):
         await api.call(Caller.GATE, "delete_everything")
+
+
+async def test_intake_saves_an_invoice_and_the_log_knows_its_id(api: Api, shop: Shop) -> None:
+    fields = clean_facts().invoice.model_dump(mode="json")
+    for given in (fields, None):
+        result = await api.call(Caller.INTAKE, "save_invoice", source_file="a.pdf", fields=given)
+        assert result.structured_content is not None
+        invoice = result.structured_content["invoice_id"]
+        row = shop.conn.execute("SELECT fields FROM invoices WHERE id = %s", [invoice])
+        assert row.fetchall() == [{"fields": given}]
+        assert [entry["tool"] for entry in shop.log(invoice)] == ["save_invoice"]
 
 
 # Paying -----------------------------------------------------------------------
@@ -318,13 +331,14 @@ async def test_an_approved_invoice_is_paid_from_fresh_records(
 async def test_the_next_invoice_sees_what_was_already_paid(
     api: Api, shop: Shop, gate_says_pay: list[GateFacts]
 ) -> None:
-    first, second = shop.invoice("INV-1"), shop.invoice(" inv-1")
+    first, second = shop.invoice("INV-1"), shop.invoice("inv -1")
     await api.call(Caller.GATE, "execute_payment", invoice_id=first)
     await api.call(Caller.GATE, "execute_payment", invoice_id=second)
     facts = gate_says_pay[1]
     assert facts.billed == {1: Decimal(10)}
     assert facts.recent_paid_on_order == Decimal("25.00")
     assert facts.already_paid
+    assert len(shop.payments()) == 1  # the database refuses even though the gate said pay
 
 
 async def test_payments_outside_the_window_do_not_count_as_recent(
@@ -403,7 +417,15 @@ async def test_a_failed_rule_escalates_with_every_reason(
 
 @pytest.mark.parametrize(
     "problem",
-    ["never read", "no proposal", "no vendor", "no order", "bad line", "negative", "gate bug"],
+    [
+        "never read",
+        "no proposal",
+        "no vendor",
+        "no order",
+        "bad line",
+        "nothing to pay",
+        "gate bug",
+    ],
 )
 async def test_a_problem_while_deciding_escalates_even_if_the_gate_would_pay(
     api: Api,
@@ -425,8 +447,8 @@ async def test_a_problem_while_deciding_escalates_even_if_the_gate_would_pay(
         case "bad line":
             wrong = LineMatch(invoice_line=9, po_line_no=1)
             invoice = shop.invoice(proposal=shop.proposal(line_matches=[wrong]))
-        case "negative":
-            invoice = shop.invoice(total="-25.00")
+        case "nothing to pay":
+            invoice = shop.invoice(total="0.00")
         case _:
             invoice = shop.invoice()
             monkeypatch.setattr(gate, "decide", lambda facts, policy: 1 / 0)

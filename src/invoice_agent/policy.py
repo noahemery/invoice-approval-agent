@@ -13,6 +13,8 @@ from invoice_agent.models import Money, Shape
 class Policy(Shape):
     payment_limit: Annotated[Money, Field(ge=0)]
     price_tolerance_pct: Annotated[Decimal, Field(ge=0, le=100)]
+    extra_charges_cap_pct: Annotated[Decimal, Field(ge=0, le=100)]
+    currency: str
     split_window_days: Annotated[int, Field(ge=0)]
 
 

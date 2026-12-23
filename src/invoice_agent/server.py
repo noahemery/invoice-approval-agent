@@ -38,7 +38,7 @@ from pydantic import AnyHttpUrl, Field
 
 from invoice_agent import db, records
 from invoice_agent.access import CALLER_SCOPES, Caller, may_call
-from invoice_agent.models import Proposal, PurchaseOrder, Reason
+from invoice_agent.models import InvoiceFields, Proposal, PurchaseOrder, Reason
 from invoice_agent.policy import Policy
 
 logger = logging.getLogger(__name__)
@@ -155,7 +155,7 @@ class Guard(MethodMiddleware):
             caller.value,
             self._clean(params.name),
             allowed,
-            _invoice_id(arguments),
+            _invoice_id(arguments) or _invoice_id(result.get("value")),
             Jsonb(self._clean(arguments)),
             Jsonb(self._clean(result)),
         ]
@@ -208,9 +208,9 @@ def _outcome(result: Result) -> dict[str, Any]:
     return {"value": result.structured_content}
 
 
-def _invoice_id(arguments: dict[str, Any]) -> int | None:
-    """The invoice id, if it is a number the column can hold. The arguments keep it either way."""
-    value = arguments.get("invoice_id")
+def _invoice_id(source: Any) -> int | None:
+    """The invoice id in some arguments or a result, if it is a number the column can hold."""
+    value = source.get("invoice_id") if isinstance(source, dict) else None
     return value if type(value) is int and abs(value) < 2**31 else None
 
 
@@ -238,6 +238,12 @@ def build_server(database_url: str, tokens: Mapping[Caller, str], policy: Policy
         ),
         middleware=[Guard(database_url, list(tokens.values()))],
     )
+
+    @server.tool()
+    def save_invoice(source_file: str, fields: InvoiceFields | None) -> records.SavedInvoice:
+        """Save what the reader returned, or null if reading failed. It can't be changed later."""
+        with _database() as conn:
+            return records.save_invoice(conn, source_file, fields)
 
     @server.tool()
     def find_vendors(name: str) -> list[records.VendorMatch]:

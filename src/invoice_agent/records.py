@@ -66,6 +66,10 @@ class PaidInvoice(Shape):
     paid_at: datetime
 
 
+class SavedInvoice(Shape):
+    invoice_id: int
+
+
 class SavedProposal(Shape):
     proposal_id: int
 
@@ -174,6 +178,15 @@ def _new_id(conn: Conn, query: str, args: list[Any]) -> int:
     return int(row["id"])
 
 
+def save_invoice(conn: Conn, source_file: str, fields: InvoiceFields | None) -> SavedInvoice:
+    new_id = _new_id(
+        conn,
+        "INSERT INTO invoices (source_file, fields) VALUES (%s, %s) RETURNING id",
+        [source_file, Jsonb(fields.model_dump(mode="json")) if fields else None],
+    )
+    return SavedInvoice(invoice_id=new_id)
+
+
 def save_proposal(conn: Conn, invoice_id: int, proposal: Proposal) -> SavedProposal:
     _invoice(conn, invoice_id)
     new_id = _new_id(
@@ -213,6 +226,7 @@ def _one_at_a_time(conn: Conn) -> None:
     """Hold a lock until this call commits.
 
     Without it, two invoices for the same delivery could both see it as unbilled and both be paid.
+    One lock covers every order, so the same invoice sent twice under two orders waits too.
     """
     conn.execute("SELECT pg_advisory_xact_lock(%s)", [PAYMENT_LOCK])
 
@@ -263,7 +277,7 @@ def load_facts(conn: Conn, invoice: DictRow, policy: Policy) -> GateFacts:
         """
         SELECT EXISTS (SELECT 1 FROM payments
                        WHERE vendor_id = %s
-                       AND upper(btrim(invoice_number)) = upper(btrim(%s))) AS already_paid,
+                       AND invoice_key(invoice_number) = invoice_key(%s)) AS already_paid,
                (SELECT coalesce(sum(amount), 0) FROM payments
                 WHERE po_number = %s AND paid_at >= now() - make_interval(days => %s)) AS recent
         """,

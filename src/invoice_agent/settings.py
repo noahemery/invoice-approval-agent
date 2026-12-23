@@ -20,8 +20,9 @@ def app_database_url() -> str:
 
 
 def caller_tokens() -> dict[Caller, str]:
-    """Only the server needs both. Give each caller its own token and nothing else."""
+    """Only the server needs them all. Give each caller its own token and nothing else."""
     return {
+        Caller.INTAKE: os.environ["INTAKE_TOKEN"],
         Caller.MATCHER: os.environ["MATCHER_TOKEN"],
         Caller.GATE: os.environ["GATE_TOKEN"],
     }
