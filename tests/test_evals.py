@@ -17,7 +17,7 @@ from test_contracts import POLICY
 
 from evals.__main__ import _dollars, evaluate, main
 from evals.baseline import gather_facts, match, rules_only
-from evals.reading import ModelSteps, right_lines, score_steps
+from evals.reading import Misread, ModelSteps, right_lines, score_steps
 from evals.report import RunInfo, to_json, to_markdown
 from evals.run import CostLimitReached, pick, run_cases
 from evals.score import (
@@ -250,6 +250,45 @@ def report() -> tuple[str, dict[str, Any]]:
     everything_escalated = [make_attempt(c, Reason.OVER_LIMIT) for c in cases]
     plain = score(cases, everything_escalated)
     return to_markdown(INFO, agent, plain, STEPS), json.loads(to_json(INFO, agent, plain, STEPS))
+
+
+def test_a_held_out_report_names_only_wrong_payments() -> None:
+    wrong, needless, ledger = (make_case(name) for name in ("h-1", "h-2", "h-3"))
+    bad = make_case("h-4", Reason.OVER_LIMIT)
+    cases = [wrong, needless, ledger, bad]
+    attempts = [
+        make_attempt(
+            wrong, payments=[right_payment(wrong).model_copy(update={"amount": Decimal(2500)})]
+        ),
+        make_attempt(needless, Reason.OVER_LIMIT),
+        make_attempt(ledger).model_copy(
+            update={"decision": Decision.from_reasons([Reason.OVER_LIMIT])}
+        ),
+        make_attempt(bad),
+    ]
+    agent = score(cases, attempts)
+    assert agent.ledger_mismatches == ["h-3"]
+    steps = STEPS.model_copy(
+        update={
+            "misread": [Misread(case_id="s-1", fields=["total"])],
+            "left_out": ["s-2 line 1"],
+            "matched_wrong": ["s-3 line 1", "s-3 line 2"],
+            "unmatched": ["s-4"],
+            "needless_concerns": ["s-5"],
+            "page_check_flags": ["s-6"],
+        }
+    )
+    shown = to_markdown(INFO, agent, agent, steps) + to_json(INFO, agent, agent, steps)
+    secret = ["s-1", "s-2", "s-3", "s-4", "s-5", "s-6", "h-2", "h-3"]
+    assert all(name in shown for name in secret)
+
+    info = INFO.model_copy(update={"dataset": "heldout"})
+    page, data = to_markdown(info, agent, agent, steps), to_json(info, agent, agent, steps)
+    assert not [name for name in secret if name in page + data]
+    assert "Paid wrongly: h-1, h-4." in page
+    assert "could lead to a bad payment: 2\n" in page
+    assert json.loads(data)["agent"]["wrongly_paid"] == ["h-1", "h-4"]
+    assert json.loads(data)["matched_wrong"] == 2
 
 
 def test_the_page_shows_what_matters() -> None:
