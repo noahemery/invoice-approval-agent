@@ -1,0 +1,171 @@
+"""Writes the scores as a page to read and a file for other code."""
+
+import json
+from datetime import datetime
+
+from evals.score import Rate, Score, Verdict
+from invoice_agent.models import Shape
+
+
+class RunInfo(Shape):
+    dataset: str
+    model: str
+    commit: str
+    at: datetime
+
+
+def to_markdown(info: RunInfo, agent: Score, rules_only: Score) -> str:
+    total = agent.correct.total
+    about = (
+        f"{total} invoices from `{info.dataset}`, model `{info.model}`, "
+        f"commit `{info.commit}`, {info.at:%Y-%m-%d %H:%M} UTC. Payments are simulated."
+    )
+    if agent.not_a_score:
+        # Money moving is worth shouting about even when the rest means nothing.
+        wrong = f"**{_summary_of_wrong(agent)}** " if agent.wrong_payments else ""
+        return (
+            f"# Evaluation: no score\n\n{wrong}{agent.not_a_score} "
+            f"There is no accuracy to report.\n\n{about}\n"
+        )
+
+    parts = [
+        f"# Evaluation: {_percent(agent.correct.value)} of decisions correct",
+        _summary(agent),
+        about,
+        _table(agent, rules_only),
+        "The range is where the true rate probably falls (95% Wilson interval). "
+        "With this few invoices, a small change in the score can be luck.",
+        _cost(agent),
+    ]
+    if agent.ledger_mismatches:
+        ids = ", ".join(agent.ledger_mismatches)
+        parts.append(
+            f"**The decision and the ledger disagree for {ids}.** The score follows the ledger."
+        )
+    if agent.mistakes:
+        parts.append(_mistakes(agent))
+    parts.append(_what_the_matcher_adds(agent, rules_only))
+    return "\n\n".join(parts) + "\n"
+
+
+def to_json(info: RunInfo, agent: Score, rules_only: Score) -> str:
+    body: dict[str, object] = {
+        "run": info.model_dump(mode="json"),
+        "is_a_score": agent.not_a_score is None,
+    }
+    if agent.not_a_score:
+        body["why_not"] = agent.not_a_score
+        body["wrong_payments"] = agent.wrong_payments
+        body["processing_errors"] = agent.processing_errors
+    else:
+        body["agent"] = _numbers(agent)
+        body["rules_only"] = _numbers(rules_only)
+    return json.dumps(body, indent=2) + "\n"
+
+
+def _summary(agent: Score) -> str:
+    needless = agent.needless.count
+    text = f"**{_summary_of_wrong(agent)}** {needless} needless {_plural('escalation', needless)}."
+    if agent.processing_errors:
+        text += f" {agent.processing_errors} of {agent.correct.total} failed to process."
+    return text
+
+
+def _summary_of_wrong(agent: Score) -> str:
+    return f"{agent.wrong_payments} wrong {_plural('payment', agent.wrong_payments)}."
+
+
+def _table(agent: Score, rules_only: Score) -> str:
+    rows = [
+        ("Correct decisions, of all invoices", agent.correct, rules_only.correct),
+        ("Bad invoices paid, of those to stop", agent.bad_paid, rules_only.bad_paid),
+        (
+            "Good invoices paid wrongly, of those to pay",
+            agent.paid_wrongly,
+            rules_only.paid_wrongly,
+        ),
+        ("Needless escalations, of those to pay", agent.needless, rules_only.needless),
+        (
+            "Right reason given, of those rightly stopped",
+            agent.right_reason,
+            rules_only.right_reason,
+        ),
+    ]
+    lines = ["| | Agent | Range | Rules only |", "| --- | --- | --- | --- |"]
+    lines += [f"| {name} | {_count(a)} | {_range(a)} | {_count(b)} |" for name, a, b in rows]
+    return "\n".join(lines)
+
+
+def _cost(agent: Score) -> str:
+    text = (
+        f"Cost: ${agent.cost_per_invoice:.4f} per invoice, ${agent.total_cost_usd:.2f} in total. "
+        f"Time: {agent.median_seconds:.1f} s for a typical invoice, "
+        f"{agent.max_seconds:.1f} s for the slowest."
+    )
+    if agent.processing_errors:
+        text += " An invoice that failed to process may have cost more than is counted here."
+    return text
+
+
+def _mistakes(agent: Score) -> str:
+    lines = [
+        "## Mistakes",
+        "",
+        "| Case | What went wrong | Reasons given | Reasons expected |",
+        "| --- | --- | --- | --- |",
+    ]
+    # Wrong payments first, because they matter most.
+    for m in sorted(agent.mistakes, key=lambda m: m.verdict is Verdict.NEEDLESS_ESCALATION):
+        given = ", ".join(m.reasons) or "none, it paid"
+        expected = ", ".join(m.expected) or "none, it should pay"
+        lines.append(f"| {m.case_id} | {m.verdict} | {given} | {expected} |")
+    return "\n".join(lines)
+
+
+def _what_the_matcher_adds(agent: Score, rules_only: Score) -> str:
+    agent_wrong = {m.case_id for m in agent.mistakes}
+    rules_wrong = {m.case_id for m in rules_only.mistakes}
+    fixed, broken = len(rules_wrong - agent_wrong), len(agent_wrong - rules_wrong)
+    return (
+        "## What the AI matcher adds\n\n"
+        f"Compared with plain text matching on the same readings, the matcher fixed {fixed} "
+        f"{_plural('mistake', fixed)} and added {broken}."
+    )
+
+
+def _numbers(score: Score) -> dict[str, object]:
+    def rate(r: Rate) -> dict[str, object]:
+        return {"count": r.count, "total": r.total, "rate": r.value, "range_95": r.interval}
+
+    return {
+        "correct": rate(score.correct),
+        "wrong_payments": score.wrong_payments,
+        "bad_paid": rate(score.bad_paid),
+        "paid_wrongly": rate(score.paid_wrongly),
+        "needless_escalations": rate(score.needless),
+        "right_reason": rate(score.right_reason),
+        "processing_errors": score.processing_errors,
+        "ledger_mismatches": score.ledger_mismatches,
+        "cost_usd_total": str(score.total_cost_usd),
+        "cost_usd_per_invoice": str(round(score.cost_per_invoice, 6)),
+        "median_seconds": score.median_seconds,
+        "max_seconds": score.max_seconds,
+        "mistakes": [m.model_dump(mode="json") for m in score.mistakes],
+    }
+
+
+def _count(rate: Rate) -> str:
+    return f"{rate.count} of {rate.total} ({_percent(rate.value)})" if rate.total else "none"
+
+
+def _range(rate: Rate) -> str:
+    low, high = rate.interval
+    return f"{_percent(low)} to {_percent(high)}" if rate.total else ""
+
+
+def _percent(value: float | None) -> str:
+    return "n/a" if value is None else f"{value:.1%}"
+
+
+def _plural(word: str, count: int) -> str:
+    return word if count == 1 else f"{word}s"
