@@ -19,7 +19,7 @@ It sets up the database, the data shapes every part shares, and the list of who 
 
 ## Break it
 
-In `schema.sql`, delete `UNIQUE` from `UNIQUE (vendor_id, invoice_number)` along with the brackets and names. Start a fresh database and run the tests. `test_the_same_invoice_cannot_be_paid_twice` should fail. Then put it back.
+In `schema.sql`, change `UNIQUE (vendor_id, invoice_number)` to `UNIQUE (vendor_id, invoice_number, id)`, which no longer stops duplicates. Start a fresh database with `docker compose down -v && docker compose up -d db`, then run the tests. `test_the_same_invoice_cannot_be_paid_twice` should fail. Change it back and reset the database again.
 
 ## Interview questions
 
