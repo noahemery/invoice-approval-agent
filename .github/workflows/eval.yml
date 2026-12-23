@@ -1,6 +1,6 @@
 name: Evaluation
 # This spends real money, so it never runs on a push. Start it by hand, or add the label
-# "run-eval" to a pull request.
+# "run-eval" (10 practice invoices) or "run-eval-practice" (all of them) to a pull request.
 on:
   pull_request:
     types: [labeled]
@@ -35,7 +35,9 @@ concurrency:
 
 jobs:
   evaluate:
-    if: github.event_name != 'pull_request' || github.event.label.name == 'run-eval'
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(fromJSON('["run-eval", "run-eval-practice"]'), github.event.label.name)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     services:
@@ -51,7 +53,7 @@ jobs:
       ADMIN_DATABASE_URL: postgresql://postgres:ci-admin@localhost:5432/invoices_test
       DATABASE_URL: postgresql://invoice_app:ci-app@localhost:5432/invoices_test
       DATASET: ${{ inputs.dataset || 'practice' }}
-      LIMIT: ${{ inputs.limit || 10 }}
+      LIMIT: ${{ inputs.limit || (github.event.label.name == 'run-eval-practice' && 1000) || 10 }}
       MAX_COST: ${{ inputs.max_cost || '1.00' }}
       INVOICE_AGENT_MODEL: ${{ inputs.model || 'claude-haiku-5-5' }}
     steps:
