@@ -1,5 +1,6 @@
 """One model's attempt at one invoice, saved so models can be compared later."""
 
+from decimal import Decimal
 from pathlib import Path
 
 from prompt import parse_answer
@@ -14,8 +15,7 @@ class Reading(Shape):
     fields: InvoiceFields | None  # null when the reply couldn't be used
     problem: str | None  # why there are no fields
     seconds: float
-    input_tokens: int
-    output_tokens: int
+    cost_usd: Decimal | None = None  # null for our own GPU, which is paid for by the hour
 
 
 def make_reading(
@@ -25,10 +25,8 @@ def make_reading(
     reply: str | None,
     problem: str | None = None,
     seconds: float,
-    input_tokens: int,
-    output_tokens: int,
 ) -> Reading:
-    """Turn a raw reply into a reading. A reply that doesn't fit the shape counts as a miss."""
+    """Turn the small model's raw reply into a reading. One that doesn't fit is a miss."""
     fields = None
     if reply is not None:
         try:
@@ -41,8 +39,6 @@ def make_reading(
         fields=fields,
         problem=problem,
         seconds=seconds,
-        input_tokens=input_tokens,
-        output_tokens=output_tokens,
     )
 
 
