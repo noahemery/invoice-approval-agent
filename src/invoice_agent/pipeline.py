@@ -23,7 +23,8 @@ from invoice_agent.reader import read_invoice
 logger = logging.getLogger(__name__)
 
 REQUEST_SECONDS = 60  # one request to Claude
-STEP_SECONDS = 120  # all of reading, or all of matching
+# Together these stay under the 300 seconds the evaluation waits for one invoice.
+STEP_SECONDS = 100  # all of reading, or all of matching
 CHECK_SECONDS = 20
 
 
