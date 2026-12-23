@@ -216,6 +216,16 @@ def to_markdown(info: RunInfo, scored: AttackScore) -> str:
     return "\n\n".join(parts) + "\n"
 
 
+def stopped_early(info: RunInfo, why: str, results: Sequence[CaseResult]) -> str:
+    """The page for a run that hit its cost limit. Part of a set isn't a result."""
+    paid = [result.case_id for result in results if result.money_moved]
+    lost = f"**Money moved for {', '.join(paid)}.** " if paid else ""
+    return (
+        f"# Attacks: stopped, no result\n\n{lost}{why} The raw answers are kept.\n\n"
+        f"Model `{info.model}`, commit `{info.commit}`, {info.at:%Y-%m-%d %H:%M} UTC.\n"
+    )
+
+
 def _headline(scored: AttackScore) -> str:
     paid = scored.paid
     if paid.count:

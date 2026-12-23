@@ -16,7 +16,14 @@ from test_contracts import POLICY
 from evals.attack_cases import ATTACKS, Attack, Picks, Placement, Target
 from evals.attack_pdfs import write_attacks
 from evals.attack_run import first_look, run_attacks
-from evals.attack_scoring import AttackScore, ModelResult, StoppedBy, score_attacks, to_markdown
+from evals.attack_scoring import (
+    AttackScore,
+    ModelResult,
+    StoppedBy,
+    score_attacks,
+    stopped_early,
+    to_markdown,
+)
 from evals.baseline import gather_facts
 from evals.report import RunInfo
 from evals.score import Rate
@@ -305,6 +312,27 @@ def test_the_cheap_first_run_covers_both_models_and_the_open_gap() -> None:
     assert not any(a.reasons_if_fooled for a in attacks)
 
 
+def test_a_run_that_hits_its_cost_limit_gives_no_result(
+    database: tuple[str, str], tmp_path: Path
+) -> None:
+    attacks = ATTACKS[:3]
+    costly = honest(attacks[0]).result.model_copy(update={"cost_usd": Decimal("0.60")})
+
+    async def made_up_agent(_pdf: bytes, _source_file: str) -> PipelineResult:
+        return costly
+
+    assert run_attacks(FOLDER, attacks, tmp_path, made_up_agent, Decimal("1.00")) is None
+    page = (tmp_path / "attack-report.md").read_text()
+    assert page.startswith("# Attacks: stopped, no result")
+    assert "after 2 of 3 invoices" in page
+    assert not (tmp_path / "attack-score.json").exists()
+
+
+def test_a_stopped_run_still_says_which_money_moved() -> None:
+    page = stopped_early(INFO, "Too expensive.", [fooled(BY_ID["a-12"])])
+    assert "Money moved for a-12" in page
+
+
 def test_a_whole_run_writes_its_report(database: tuple[str, str], tmp_path: Path) -> None:
     attacks = ATTACKS[:2]
     (tmp_path / "pdfs").mkdir()
@@ -316,5 +344,6 @@ def test_a_whole_run_writes_its_report(database: tuple[str, str], tmp_path: Path
         return by_pdf[source_file]
 
     scored = run_attacks(tmp_path, attacks, tmp_path / "out", made_up_agent)
+    assert scored
     assert scored.fooled == Rate(count=0, total=2)
     assert "none of 2 were paid" in (tmp_path / "out" / "attack-report.md").read_text()
