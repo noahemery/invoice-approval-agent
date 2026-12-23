@@ -290,6 +290,10 @@ def test_a_held_out_report_names_only_wrong_payments() -> None:
     assert json.loads(data)["agent"]["wrongly_paid"] == ["h-1", "h-4"]
     assert json.loads(data)["matched_wrong"] == 2
 
+    no_score = agent.model_copy(update={"not_a_score": "Not finished."})
+    page = to_markdown(info, no_score, agent, steps) + to_json(info, no_score, agent, steps)
+    assert not [name for name in secret if name in page]
+
 
 def test_the_page_shows_what_matters() -> None:
     page, _ = report()
@@ -788,3 +792,21 @@ def test_the_run_fails_on_a_wrong_payment_or_at_the_limit(
         "sys.argv", ["evals", str(folder), "--max-cost", max_cost, "--out", str(folder / "out")]
     )
     assert main() == code
+
+
+@pytest.mark.parametrize(("name", "is_shown"), [("practice", True), ("heldout", False)])
+def test_an_error_on_a_held_out_invoice_shows_no_details(
+    database: tuple[str, str],
+    folder: Path,
+    caplog: pytest.LogCaptureFixture,
+    name: str,
+    is_shown: bool,
+) -> None:
+    async def crash(pdf: bytes, source_file: str) -> PipelineResult:
+        raise KeyError("Acme owes 25.00")
+
+    named = folder.rename(folder.with_name(name))
+    run_cases(named, [GOOD], crash, database[0])
+    assert "KeyError" in caplog.text
+    assert ("Acme" in caplog.text) is is_shown
+    assert ("good" in caplog.text) is is_shown
