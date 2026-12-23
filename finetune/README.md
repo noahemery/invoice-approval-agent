@@ -26,7 +26,7 @@ You need an NVIDIA GPU and [uv](https://docs.astral.sh/uv/). The first run downl
 
    If it runs out of memory, add `--batch-size 1`.
 
-   The log may say that `flash-linear-attention` is missing. The results are still right, but reading and training are slower. Adding it is worth a try before measuring cost: put `--with flash-linear-attention` after `uv run`. This hasn't been tested, because it needs a GPU.
+   The log may say that `flash-linear-attention` is missing. The results are still right, but reading and training are slower. Adding it is worth a try before measuring cost: put `--with 'flash-linear-attention[cuda]'` after `uv run`. This hasn't been tested, because it needs a GPU.
 3. Train. If it stops partway, run the same command with `--resume`. It carries on from the end of the last full epoch.
 
    ```sh

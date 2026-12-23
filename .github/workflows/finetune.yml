@@ -33,6 +33,8 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: false # the packages are about 6 GB
-      - run: uv sync --locked
+      # Not --locked: the lock also lists the agent's packages, so other pieces can make it stale.
+      # Versions already in the lock are kept.
+      - run: uv sync
       - run: uv run mypy
       - run: uv run pytest
