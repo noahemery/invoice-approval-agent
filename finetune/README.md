@@ -2,7 +2,7 @@
 
 Trains a small open model, [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B), to turn an invoice into the same fields the agent's reader returns. Then it compares that model with Claude on the same invoices.
 
-**Status:** the code runs from start to finish on a tiny stand-in model. No real training run has happened, so there are no results yet.
+**Status:** the code runs from start to finish with the real Qwen3.5 0.8B, a smaller version, on 13 training invoices. No full training run has happened, so there are no results yet.
 
 It is a separate project from the agent because its packages take up about 6 GB.
 
@@ -25,6 +25,8 @@ You need an NVIDIA GPU and [uv](https://docs.astral.sh/uv/). The first run downl
    ```
 
    If it runs out of memory, add `--batch-size 1`.
+
+   The log may say that `flash-linear-attention` is missing. The results are still right, but reading and training are slower. Adding it is worth a try before measuring cost: put `--with flash-linear-attention` after `uv run`. This hasn't been tested, because it needs a GPU.
 3. Train. If it stops partway, run the same command with `--resume`. It carries on from the end of the last full epoch.
 
    ```sh
