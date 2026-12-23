@@ -17,7 +17,7 @@ All data access goes through one MCP server that checks permissions per tool and
 | Part | State |
 | --- | --- |
 | Database, shared data shapes, append-only audit log | Working |
-| MCP server | Not started |
+| MCP server with per-tool permissions | Working |
 | Payment rules | Not started. Every invoice escalates until they exist. |
 | Reader and matcher | Not started |
 | Measured accuracy | Not measured yet |
@@ -31,6 +31,7 @@ You need Docker.
 ```sh
 docker compose up -d db
 docker compose run --build --rm setup
+docker compose up --build -d server   # MCP server at http://localhost:8000/mcp
 ```
 
 To run the checks, install [uv](https://docs.astral.sh/uv/), then:

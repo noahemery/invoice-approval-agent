@@ -1,6 +1,9 @@
 """Settings read from the environment. Secrets are never written in code."""
 
 import os
+from pathlib import Path
+
+from invoice_agent.access import Caller
 
 # One place to change the model, so tests can compare models fairly.
 MODEL = os.environ.get("INVOICE_AGENT_MODEL", "claude-opus-5-6")
@@ -14,3 +17,16 @@ def admin_database_url() -> str:
 def app_database_url() -> str:
     """The limited account the app runs as. It can't edit the audit log."""
     return os.environ["DATABASE_URL"]
+
+
+def caller_tokens() -> dict[Caller, str]:
+    """Only the server needs them all. Give each caller its own token and nothing else."""
+    return {
+        Caller.INTAKE: os.environ["INTAKE_TOKEN"],
+        Caller.MATCHER: os.environ["MATCHER_TOKEN"],
+        Caller.GATE: os.environ["GATE_TOKEN"],
+    }
+
+
+def policy_path() -> Path:
+    return Path(os.environ.get("INVOICE_AGENT_POLICY", "config/policy.toml"))
