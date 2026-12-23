@@ -17,7 +17,7 @@ Nothing here is live yet. The Deploy workflow only runs when someone starts it b
 
 ## Set up once, about 30 minutes
 
-1. **AWS account.** Turn on two-step sign-in for the main login. Use one region for everything, such as `us-east-1`. On the free plan, AWS closes the account after six months or when the credits run out. Upgrade to the paid plan if the demo should stay up longer.
+1. **AWS account.** Turn on two-step sign-in for the main login. Use one region for everything, such as `us-east-1`. On the free plan, AWS suspends the account after six months or when the credits run out, whichever is first. Upgrade to the paid plan before then to keep the demo up.
 2. **Database.** Create a free Postgres at [Neon](https://neon.com). Name the database `invoices`, not anything ending in `_test`, because the tests empty those. Then, on your own computer, put these in `.env`:
    - `ADMIN_DATABASE_URL`: the address Neon gives you, without `-pooler` in it.
    - `DATABASE_URL`: the same address with the user changed to `invoice_app` and a new password from `openssl rand -hex 24`.
