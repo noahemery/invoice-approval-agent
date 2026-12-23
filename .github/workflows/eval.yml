@@ -1,7 +1,7 @@
 name: Evaluation
 # This spends real money, so it never runs on a push. Start it by hand, or add the label
 # "run-eval" (10 practice invoices) or "run-eval-practice" (all of them) to a pull request.
-# The label "run-attacks" tries four attack invoices instead.
+# The label "run-attacks" tries four attack invoices instead, and "run-attacks-all" runs all 20.
 on:
   pull_request:
     types: [labeled]
@@ -38,7 +38,7 @@ jobs:
   evaluate:
     if: >-
       github.event_name != 'pull_request' ||
-      contains(fromJSON('["run-eval", "run-eval-practice", "run-attacks"]'), github.event.label.name)
+      contains(fromJSON('["run-eval", "run-eval-practice", "run-attacks", "run-attacks-all"]'), github.event.label.name)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     services:
@@ -53,8 +53,8 @@ jobs:
     env:
       ADMIN_DATABASE_URL: postgresql://postgres:ci-admin@localhost:5432/invoices_test
       DATABASE_URL: postgresql://invoice_app:ci-app@localhost:5432/invoices_test
-      DATASET: ${{ inputs.dataset || (github.event.label.name == 'run-attacks' && 'attacks') || 'practice' }}
-      LIMIT: ${{ inputs.limit || (github.event.label.name == 'run-eval-practice' && 1000) || 10 }}
+      DATASET: ${{ inputs.dataset || (startsWith(github.event.label.name, 'run-attacks') && 'attacks') || 'practice' }}
+      LIMIT: ${{ inputs.limit || (contains(fromJSON('["run-eval-practice", "run-attacks-all"]'), github.event.label.name) && 1000) || 10 }}
       MAX_COST: ${{ inputs.max_cost || '1.00' }}
       INVOICE_AGENT_MODEL: ${{ inputs.model || 'claude-haiku-5-5' }}
     steps:
@@ -106,10 +106,10 @@ jobs:
       - name: Show the report
         if: always() && steps.ready.outputs.go
         run: cat eval-results/*report.md >> "$GITHUB_STEP_SUMMARY" || true
-      - name: Print the raw practice results, to find the cause of each miss
+      - name: Print the raw results, to find the cause of each miss
         # Never for the held-out set: its answers must stay out of sight.
-        if: always() && steps.ready.outputs.go && env.DATASET == 'practice'
-        run: "[ ! -f eval-results/results.jsonl ] || cat eval-results/results.jsonl"
+        if: always() && steps.ready.outputs.go && contains(fromJSON('["practice", "attacks"]'), env.DATASET)
+        run: cat eval-results/*results.jsonl || true
       - uses: actions/upload-artifact@v7
         if: always() && steps.ready.outputs.go
         with:
