@@ -2,7 +2,7 @@
 
 Trains a small open model, [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-2B), to turn an invoice into the same fields the agent's reader returns. Then it compares that model with Claude on the same invoices.
 
-**Status:** the code runs from start to finish with the real Qwen3.5 0.8B, a smaller version, on 13 training invoices. No full training run has happened, so there are no results yet.
+**Status:** the code runs from start to finish with the real Qwen3.5 2B on a handful of invoices, on a CPU. It hasn't run on a GPU yet, and no full training run has happened, so there are no results.
 
 It is a separate project from the agent because its packages take up about 6 GB.
 
@@ -13,7 +13,7 @@ It is a separate project from the agent because its packages take up about 6 GB.
 | 8 GB, such as an RTX 3060 Ti | Qwen3.5 2B, the default | Needs about 5 GB |
 | 16 GB or more | Qwen3.5 4B, with `--model Qwen/Qwen3.5-4B` | Needs about 10 GB |
 
-The memory figures are [Unsloth's](https://unsloth.ai/docs/zh/mo-xing/qwen3.5/fine-tune.md), for its own training tool, so the trial below checks them for this code. Squeezing the 4B model into 8 GB would take 4-bit training, which the same page advises against for Qwen3.5 because it loses too much accuracy.
+The memory figures are [Unsloth's](https://unsloth.ai/docs/zh/mo-xing/qwen3.5/fine-tune.md), for its own training tool, so the trial below checks them for this code. The weights alone take 3.5 GB for 2B and 7.8 GB for 4B. Squeezing the 4B model into 8 GB would take 4-bit training, which the same page advises against for Qwen3.5 because it loses too much accuracy.
 
 ## Run it
 
