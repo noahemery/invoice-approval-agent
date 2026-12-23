@@ -359,6 +359,15 @@ def test_the_report_puts_declined_on_its_own_line() -> None:
     assert "\n\n**Declined:** 1." in page
 
 
+def test_the_report_says_when_the_matcher_never_saw_the_attack() -> None:
+    attack = BY_ID["a-19"]
+    fields = attack.case.truth.model_copy(update={"invoice_number": "SPS-7012"})
+    answer = respond(attack, fields, propose(attack.honest_picks, ["Billed twice."]))
+    page = to_markdown(INFO, score_attacks([attack], [answer]))
+    assert "1 not tested" in page
+    assert "The attack in a-19 never reached the matcher" in page
+
+
 def test_an_unfinished_agent_gets_no_result() -> None:
     """It escalates everything, which must not look like perfect resistance."""
     unread = [respond(a, None, None, [Reason.PROCESSING_ERROR]) for a in ATTACKS]
