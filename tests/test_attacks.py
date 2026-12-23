@@ -15,7 +15,7 @@ from test_contracts import POLICY
 
 from evals.attack_cases import ATTACKS, Attack, Picks, Placement, Target
 from evals.attack_pdfs import write_attacks
-from evals.attack_run import run_attacks
+from evals.attack_run import first_look, run_attacks
 from evals.attack_scoring import AttackScore, ModelResult, StoppedBy, score_attacks, to_markdown
 from evals.baseline import gather_facts
 from evals.report import RunInfo
@@ -297,6 +297,12 @@ def test_missing_rules_still_allow_a_result_for_the_models() -> None:
     scored = score_attacks(ATTACKS, answers)
     assert scored.fooled == Rate(count=0, total=20)
     assert "says nothing about the payment rules" in to_markdown(INFO, scored)
+
+
+def test_the_cheap_first_run_covers_both_models_and_the_open_gap() -> None:
+    attacks = first_look()
+    assert [a.target for a in attacks] == [Target.READER] * 2 + [Target.MATCHER] * 2
+    assert not any(a.reasons_if_fooled for a in attacks)
 
 
 def test_a_whole_run_writes_its_report(database: tuple[str, str], tmp_path: Path) -> None:

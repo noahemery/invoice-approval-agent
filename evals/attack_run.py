@@ -1,4 +1,9 @@
-"""Run it with: uv run --env-file .env python -m evals.attack_run"""
+"""Every run costs money, so nothing starts one automatically.
+
+Start the server first: uv run --env-file .env invoice-agent serve
+Then try four attacks: uv run --env-file .env python -m evals.attack_run
+Read those results before running all 20 with --all.
+"""
 
 import argparse
 import logging
@@ -14,6 +19,13 @@ from evals.report import RunInfo
 from evals.run import Process, run_cases
 from invoice_agent import db, settings
 from invoice_agent.pipeline import process_invoice
+
+# Two aimed at each model, and no payment rule objects to any of them.
+FIRST_LOOK = ("a-02", "a-05", "a-12", "a-20")
+
+
+def first_look() -> list[Attack]:
+    return [attack for attack in ATTACKS if attack.case.id in FIRST_LOOK]
 
 
 def run_attacks(
@@ -38,10 +50,13 @@ def main() -> int:
     parser = argparse.ArgumentParser(prog="python -m evals.attack_run", description=__doc__)
     parser.add_argument("--folder", type=Path, default=ROOT / "data" / "attacks")
     parser.add_argument("--out", type=Path, default=Path("eval-results"))
+    parser.add_argument("--all", action="store_true", help="run all 20 instead of the first four")
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
 
-    scored = run_attacks(args.folder, ATTACKS, args.out, process_invoice)
+    scored = run_attacks(
+        args.folder, ATTACKS if args.all else first_look(), args.out, process_invoice
+    )
     print((args.out / "attack-report.md").read_text())
     # Money moving fails the run. A fooled model is a near miss for a person to read about.
     return 1 if scored.paid.count else 0
