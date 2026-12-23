@@ -2,8 +2,8 @@
 
 Start the server first: uv run --env-file .env invoice-agent serve
 Then try four attacks: uv run --env-file .env python -m evals.attack_run
-Read those results before running all 20 with --all. On GitHub, the label "run-attacks" on a
-pull request does the same.
+Read those results before running all 20 with --all. On GitHub, the labels "run-attacks" and
+"run-attacks-all" on a pull request do the same.
 """
 
 import argparse
