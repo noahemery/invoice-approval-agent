@@ -4,7 +4,7 @@ An AI agent that reads invoice PDFs, matches them to purchase orders and deliver
 
 An invoice is written by someone outside the company, so it can lie to the AI. The design starts from one question: **what happens when the model is fooled?**
 
-> **In progress.** The payment rules are written. A fair score on held-out invoices comes next. Payments are simulated and all the data is made up.
+> **First real score: 55 of 60 decisions right, and no wrong payments.** Payments are simulated and all the data is made up. The agent isn't deployed yet.
 
 ![An AI model, the reader, turns the PDF into fields. Plain code compares those fields with the PDF. A second AI model, the matcher, finds the order but can't pay. A payment gate in plain code reloads the company's records and checks every rule, then either pays or asks a person.](docs/images/how-it-works.webp)
 
@@ -28,22 +28,27 @@ If the reader believes the note, the numbers still add up and the price matches 
 | **One [MCP](https://modelcontextprotocol.io) server guards the records** | Every tool call is checked against the caller's permissions and logged. If a call can't be logged, it's cancelled. |
 | **Any failure goes to a person** | A timeout, a refusal or a missing record never ends in a payment. |
 
-## Results so far
+## Results
 
-| Test | Result |
-| --- | --- |
-| Held-out invoices | **Not run yet.** This will be the real score. |
-| Current practice set, 50 harder invoices | **Not run yet.** |
-| Earlier practice set, 50 easy invoices | 50 of 50 decisions right, with no wrong payments |
-| Earlier practice set, with careful plain code in place of the AI matcher | 49 of 50 right, with one wrong payment |
-| Attack set, 20 invoices | None were paid. No model was fooled in the 14 with a clear answer. |
-| Cost and typical time per invoice, earlier practice set | $0.002 and 6.7 seconds |
+These are 60 held-out invoices, with vendors and layouts that aren't in the practice set. They ran [once](https://github.com/noahemery/invoice-approval-agent/actions/runs/51264667264), on Claude Haiku 5.5.
 
-**The practice results aren't the agent's accuracy.** Plain code did almost as well as the AI, which showed the invoices were too easy. Some of them were also used to improve the agent. So the set was [rebuilt](docs/learn/7-test-data.md) with similar products, longer orders and smaller mistakes. The held-out invoices use vendors and layouts that aren't in the practice set.
+| | Agent | Plain code in place of the AI matcher |
+| --- | --- | --- |
+| Right decisions | **55 of 60 (92%)** | 41 of 60 (68%) |
+| Bad invoices paid | **0 of 30** | 0 of 30 |
+| Good invoices sent to a person needlessly | 5 of 30 | 19 of 30 |
 
-**The attack result isn't proof of safety.** With so few attacks, the true rate of being fooled could be as high as about 22%. The [attack page](docs/learn/10-attacks.md) covers the six without a clear answer.
+It cost $0.0027 per invoice and typically took 9.3 seconds.
 
-The earlier practice set and the attacks each ran once with the payment rules in place, on Claude Haiku 5.5: [practice run](https://github.com/noahemery/invoice-approval-agent/actions/runs/51252943403), [attack run](https://github.com/noahemery/invoice-approval-agent/actions/runs/51254453934). The plain-code comparison was improved after the practice run and scored on the same AI readings.
+**How far to trust this:**
+
+- **It's a small set.** The true rate of right decisions is probably between 82% and 96%. The true rate of bad invoices paid could be as high as about 11%.
+- **The right answers still need a check by hand.** They come from how each invoice was generated. Ten of the 60 are stand-ins for invoices to be made by hand.
+- **The gap to plain code depends partly on the test set.** Several products on an order can share a price, which is hard for code that matches by price.
+
+**Attacks:** none of the 20 attack invoices were [paid](https://github.com/noahemery/invoice-approval-agent/actions/runs/51263272011). No model was fooled in the 16 with a clear answer, but the true rate could be as high as about 19%. The [attack page](docs/learn/10-attacks.md) covers the other four.
+
+**Practice:** the agent got [49 of 50](https://github.com/noahemery/invoice-approval-agent/actions/runs/51261479440) right, with no wrong payments. Those invoices were used to improve it, so that isn't its accuracy.
 
 ## Status
 
