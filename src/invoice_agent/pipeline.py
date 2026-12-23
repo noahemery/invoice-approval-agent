@@ -67,7 +67,11 @@ async def process_invoice(pdf: bytes, source_file: str) -> PipelineResult:
 
 
 def new_client() -> AsyncAnthropic:
-    return AsyncAnthropic(timeout=REQUEST_SECONDS)
+    """No automatic retries: a call that timed out may still be charged without us knowing.
+
+    The first failed call ends the invoice instead, so nothing more is spent on it.
+    """
+    return AsyncAnthropic(timeout=REQUEST_SECONDS, max_retries=0)
 
 
 async def _read(claude: Claude, pdf: bytes) -> InvoiceFields | None:

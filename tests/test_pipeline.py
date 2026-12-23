@@ -177,6 +177,23 @@ async def test_a_step_that_hangs_escalates(
     assert saved_reasons(shop, result.invoice_id) == ["processing_error"]
 
 
+@pytest.mark.parametrize("failure", [httpx2.ReadTimeout("slow"), httpx2.Response(529)])
+async def test_a_failed_call_is_not_sent_again(
+    api: Api,
+    shop: Shop,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: httpx2.Response | Exception,
+) -> None:
+    """It may have been charged without us knowing, so it could slip past the cost limit."""
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "unused")
+    fake = FakeClaude(failure, reading(shop), matching(shop))
+    client = fake.stand_in_for(pipeline.new_client())
+    monkeypatch.setattr(pipeline, "new_client", lambda: client)
+    result = await process_invoice(page(shop), "a.pdf")
+    assert len(fake.requests) == 1
+    assert result.decision == PROCESSING_ERROR
+
+
 async def test_a_proposal_that_was_not_saved_is_not_paid(
     api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
 ) -> None:

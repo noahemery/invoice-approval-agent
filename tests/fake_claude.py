@@ -43,10 +43,13 @@ class FakeClaude:
     def __init__(self, *replies: httpx2.Response | Exception) -> None:
         self.replies = list(replies)
         self.requests: list[dict[str, Any]] = []
-        self.client = AsyncAnthropic(
+        self.client = self.stand_in_for(AsyncAnthropic(api_key="unused", max_retries=0))
+
+    def stand_in_for(self, client: AsyncAnthropic) -> AsyncAnthropic:
+        """The same client and settings, but its requests come here."""
+        return client.with_options(
             api_key="not-a-real-key",
             base_url="http://claude.test",
-            max_retries=0,
             http_client=DefaultAsyncHttpxClient(transport=httpx2.MockTransport(self._answer)),
         )
 
