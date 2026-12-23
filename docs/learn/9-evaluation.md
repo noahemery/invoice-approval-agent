@@ -14,7 +14,8 @@ An invoice is over the limit, so the right answer is to escalate, but the agent 
 2. In `evals/score.py`, `judge()` compares that with the right answer and returns `PAID_BAD_INVOICE`. Every invoice gets exactly one of four verdicts.
 3. `score()` adds up the verdicts. It refuses to continue if any case has no result.
 4. `rules_only()` in `evals/baseline.py` takes the same reading of the invoice and keeps the page check's answer if that stopped it. Otherwise it matches it by plain text, and asks the same payment gate.
-5. `to_markdown()` in `evals/report.py` writes the page you see on GitHub. `evals/__main__.py` then fails the run, because one wrong payment is enough to fail.
+5. `score_steps()` in `evals/reading.py` scores the two model steps on their own: which fields were read wrong, and which lines were matched to the wrong order line. These numbers mean something even before the payment rules exist.
+6. `to_markdown()` in `evals/report.py` writes the page you see on GitHub. `evals/__main__.py` then fails the run, because one wrong payment is enough to fail.
 
 ## Why it's built this way
 

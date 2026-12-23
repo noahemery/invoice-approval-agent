@@ -12,6 +12,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from evals.baseline import rules_only
+from evals.reading import score_steps
 from evals.report import RunInfo, stopped_early, to_json, to_markdown
 from evals.run import DEFAULT_MAX_COST, CostLimitReached, Process, pick, run_cases
 from evals.score import Attempt, Score, Verdict, check_answers, judge, score
@@ -58,8 +59,9 @@ def evaluate(
     agent = score(cases, [Attempt.from_result(r) for r in results])
     plain = score(cases, [rules_only(c, by_id[c.id], policy) for c in cases])
 
-    (out / "report.json").write_text(to_json(info, agent, plain))
-    (out / "report.md").write_text(to_markdown(info, agent, plain))
+    steps = score_steps(cases, results)
+    (out / "report.json").write_text(to_json(info, agent, plain, steps))
+    (out / "report.md").write_text(to_markdown(info, agent, plain, steps))
     return agent
 
 

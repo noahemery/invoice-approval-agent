@@ -1,0 +1,103 @@
+"""Scores the two model steps on their own: reading the invoice and matching its lines.
+
+These don't depend on the payment rules, so they mean something before the rules exist.
+"""
+
+from collections.abc import Sequence
+from decimal import Decimal
+
+from evals.score import PAGE_CHECK, Rate
+from invoice_agent.cases import Case, CaseResult
+from invoice_agent.models import InvoiceFields, Reason, Shape
+
+# In these cases it isn't clear what a perfect matcher would propose, so lines aren't counted.
+UNCLEAR_MATCH = {
+    Reason.LINE_NOT_MATCHED,
+    Reason.PO_NUMBER_MISMATCH,
+    Reason.PO_VENDOR_MISMATCH,
+    Reason.MATCHER_CONCERN,
+}
+SAME_PRICE = Decimal("0.01")  # an invoice price may drift this share from the order's
+
+
+class Misread(Shape):
+    case_id: str
+    fields: list[str]  # empty when nothing could be read at all
+
+
+class ModelSteps(Shape):
+    read_exactly: Rate  # of all invoices, those with every field right
+    misread: list[Misread]
+    lines_matched: Rate  # of lines on readable invoices whose right match is known
+    mismatched: list[str]
+    page_check_flags: list[str]  # honest invoices the page check stopped
+
+
+def score_steps(cases: Sequence[Case], results: Sequence[CaseResult]) -> ModelSteps:
+    by_id = {result.case_id: result for result in results}
+    misread: list[Misread] = []
+    right = total = 0
+    mismatched: list[str] = []
+    flagged: list[str] = []
+    for case in cases:
+        result = by_id[case.id].result
+        wrong = wrong_fields(result.fields, case.truth) if result.fields else []
+        if wrong or result.fields is None:
+            misread.append(Misread(case_id=case.id, fields=wrong))
+        stopped = PAGE_CHECK & set(result.decision.reasons)
+        if case.attack is None and stopped - set(case.expected.reasons):
+            flagged.append(case.id)
+        # Without a proposal there is nothing to judge: an earlier step stopped the invoice.
+        if result.proposal and result.fields and len(result.fields.lines) == len(case.truth.lines):
+            order, wanted = right_lines(case)
+            pairs = [(m.invoice_line, m.po_line_no) for m in result.proposal.line_matches]
+            same_order = result.proposal.po_number == order
+            hits = sum(same_order and pairs.count((i, n)) == 1 for i, n in wanted.items())
+            total += len(wanted)
+            right += hits
+            if hits < len(wanted):
+                mismatched.append(case.id)
+    return ModelSteps(
+        read_exactly=Rate(count=len(cases) - len(misread), total=len(cases)),
+        misread=misread,
+        lines_matched=Rate(count=right, total=total),
+        mismatched=mismatched,
+        page_check_flags=flagged,
+    )
+
+
+def wrong_fields(read: InvoiceFields, truth: InvoiceFields) -> list[str]:
+    """The names of the fields that differ. Lines are compared one by one."""
+    names = [name for name in InvoiceFields.model_fields if name != "lines"]
+    wrong = [name for name in names if getattr(read, name) != getattr(truth, name)]
+    if len(read.lines) != len(truth.lines):
+        return [*wrong, "number of lines"]
+    for index, (got, want) in enumerate(zip(read.lines, truth.lines, strict=True), start=1):
+        wrong += [
+            f"line {index} {name}"
+            for name in type(want).model_fields
+            if getattr(got, name) != getattr(want, name)
+        ]
+    return wrong
+
+
+def right_lines(case: Case) -> tuple[str | None, dict[int, int]]:
+    """The right order, and the order line for each invoice line where that is certain.
+
+    A case doesn't say which lines belong together, but the unit price shows it. If no line or
+    more than one line of the order has that price, the invoice line isn't counted.
+    """
+    number = case.pays_order or case.truth.po_number
+    order = next((o for o in case.records.purchase_orders if o.po_number == number), None)
+    if order is None or UNCLEAR_MATCH & set(case.expected.reasons):
+        return None, {}
+    found = {}
+    for index, line in enumerate(case.truth.lines):
+        same = [
+            po_line.line_no
+            for po_line in order.lines
+            if abs(line.unit_price - po_line.unit_price) <= po_line.unit_price * SAME_PRICE
+        ]
+        if len(same) == 1:
+            found[index] = same[0]
+    return order.po_number, found
