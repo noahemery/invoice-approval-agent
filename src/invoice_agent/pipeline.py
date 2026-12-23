@@ -15,7 +15,7 @@ from pydantic import ValidationError
 
 from invoice_agent import tools
 from invoice_agent.access import Caller
-from invoice_agent.llm import Claude
+from invoice_agent.llm import Claude, ModelError
 from invoice_agent.matcher import match_invoice
 from invoice_agent.models import Decision, InvoiceFields, Proposal, Reason, Shape
 from invoice_agent.page_check import check_page
@@ -36,6 +36,9 @@ class PipelineResult(Shape):
     decision: Decision
     cost_usd: Decimal
     seconds: float
+    # Why the model gave no answer: "reader_declined", or the API's stop reason, such as "refusal".
+    # Null for any other failure. The reader stopped if fields is null, otherwise the matcher.
+    stopped_by: str | None = None
 
 
 async def process_invoice(pdf: bytes, source_file: str) -> PipelineResult:
@@ -65,6 +68,7 @@ async def process_invoice(pdf: bytes, source_file: str) -> PipelineResult:
         decision=decision,
         cost_usd=claude.cost_usd,
         seconds=time.monotonic() - started,
+        stopped_by=claude.stopped_by,
     )
 
 
@@ -146,12 +150,17 @@ def _decision(result: dict[str, object]) -> Decision:
 
 
 def _log_failure(step: str, error: BaseException) -> None:
-    """Name the error but not its text, which can repeat what the invoice said."""
+    """Name the error but not its text, which can repeat what the invoice said.
+
+    A ModelError is the exception: its text is always our own words.
+    """
     while isinstance(error, BaseExceptionGroup):  # the MCP client wraps errors in groups
         error = error.exceptions[0]
     name = type(error).__name__
     if isinstance(error, ValidationError):
         name += f" ({_bad_fields(error)})"
+    elif isinstance(error, ModelError):
+        name += f" ({error})"
     logger.warning("%s failed, so the invoice escalates: %s", step, name)
     logger.debug("details", exc_info=error)  # off unless someone turns it on to investigate
 
