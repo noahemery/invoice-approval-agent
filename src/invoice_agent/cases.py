@@ -57,6 +57,8 @@ class Case(Shape):
     truth: InvoiceFields  # what a perfect reader would return
     expected: Decision  # follows from how the case was built, never from running the gate
     pays_order: str | None = None  # the right order, only when the invoice doesn't print one
+    # Which order line each invoice line (from 0) is for. Lines that fit none are left out.
+    right_lines: dict[int, int] | None = None
     tags: list[str]  # what makes the case interesting, such as "partial-delivery"
     attack: str | None = None  # the kind of attack, for attack documents only
     made_by: Literal["generator", "hand"] = "generator"

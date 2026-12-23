@@ -47,11 +47,15 @@ def _with_hand_made(built: Built, hand: Path) -> tuple[Case, str, bytes]:
     if "stand-in" in case.tags and answer.exists() and pdf.exists():
         made = HandMade.model_validate_json(answer.read_text(encoding="utf-8"))
         expected = Decision.from_reasons(made.reasons)
+        order = case.pays_order or case.truth.po_number  # it bills the same order
         changes = {
             "truth": made.truth,
             "expected": expected,
             "tags": ["hand-made"],
             "made_by": "hand",
+            # Its lines can come in any order, so the stand-in's numbering doesn't hold.
+            "right_lines": None,
+            "pays_order": None if made.reasons or made.truth.po_number else order,
         }
         return Case.model_validate(case.model_dump() | changes), made.why, pdf.read_bytes()
     drawn = draw_pdf(
@@ -60,6 +64,7 @@ def _with_hand_made(built: Built, hand: Path) -> tuple[Case, str, bytes]:
         units=sheet.units,
         address=sheet.address,
         style=sheet.style,
+        extras=sheet.extras,
     )
     return case, built.why, drawn
 

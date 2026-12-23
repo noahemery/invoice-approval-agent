@@ -540,6 +540,12 @@ def test_lines_are_judged_one_by_one() -> None:
         assert steps.matched_wrong == [f"good line {n}" for n in wrong]
 
 
+def test_a_case_that_names_its_right_lines_is_scored_by_them() -> None:
+    """Two sizes at one price can't be told apart by price, so the case has to say."""
+    case = make_case("x").model_copy(update={"right_lines": {0: 7}})
+    assert right_lines(case)[1] == {0: 7}
+
+
 def test_the_right_lines_on_the_wrong_order_are_wrong() -> None:
     case = two_line_case()
     steps = score_steps([case], [matched(case, (0, 2), (1, 1), po_number="PO-0")])

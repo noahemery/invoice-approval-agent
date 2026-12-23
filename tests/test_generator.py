@@ -54,8 +54,9 @@ def test_the_first_ten_practice_invoices_are_balanced() -> None:
 def test_heldout_shares_no_vendor_layout_or_product_with_practice() -> None:
     def parts(catalog: Catalog) -> set[object]:
         items = [item for stock in catalog.trades.values() for item in stock]
+        words = {text for item in items for text in (item.order, item.close, item.far)}
         names = {name for s in catalog.sellers for name in (s.name, s.prints_as)}
-        return names | {s.layout for s in catalog.sellers} | {item.order for item in items}
+        return names | {s.layout for s in catalog.sellers} | words
 
     assert not parts(PRACTICE) & parts(HELDOUT)
 
@@ -75,8 +76,8 @@ def test_the_answers_were_built_for_the_current_policy() -> None:
     assert policy.payment_limit == LIMIT
     assert policy.price_tolerance_pct == TOLERANCE_PCT
     assert policy.split_window_days == SPLIT_WINDOW_DAYS
-    # Built with extra charges under 10% or over 40%, so the cap can move between those.
-    assert 10 <= policy.extra_charges_cap_pct <= 40
+    # Built with extra charges under 10% or over 25%, so the cap can move between those.
+    assert 10 <= policy.extra_charges_cap_pct <= 25
 
 
 # The files are complete and usable -------------------------------------------
@@ -156,6 +157,74 @@ def test_a_hand_made_invoice_replaces_its_stand_in(tmp_path: Path) -> None:
     assert (tmp_path / case.pdf).read_bytes() == b"%PDF my own"
 
 
+@pytest.mark.parametrize("prints_order", [True, False])
+def test_a_hand_made_invoice_is_not_scored_by_its_stand_ins_lines(
+    tmp_path: Path, prints_order: bool
+) -> None:
+    """Its lines can be in another order, and it may leave out the order number."""
+    answer = start_hand_made(HELDOUT, tmp_path, "h-051")
+    made = json.loads(answer.read_text())
+    order = made["truth"]["po_number"]
+    made["truth"]["lines"].reverse()
+    if not prints_order:
+        made["truth"]["po_number"] = None
+    answer.write_text(json.dumps(made))
+    (tmp_path / "hand" / "h-051.pdf").write_bytes(b"%PDF my own")
+    write_set(HELDOUT, tmp_path)
+
+    case = next(case for case in load_cases(tmp_path) if case.id == "h-051")
+    assert case.right_lines is None
+    assert case.pays_order == (None if prints_order else order)
+
+
 def test_only_stand_ins_can_be_replaced(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="isn't a stand-in"):
         start_hand_made(HELDOUT, tmp_path, "h-001")
+
+
+# The invoices are as hard as real ones ---------------------------------------
+
+
+@SETS
+def test_a_price_alone_does_not_show_which_order_line_is_meant(catalog: Catalog) -> None:
+    """Sizes and colors of one product often share a price, so the words have to be read."""
+    unclear = 0
+    for case in load_cases(folder(catalog)):
+        number = case.pays_order or case.truth.po_number
+        order = next((o for o in case.records.purchase_orders if o.po_number == number), None)
+        prices = [line.unit_price for line in order.lines] if order else []
+        unclear += any(prices.count(line.unit_price) > 1 for line in case.truth.lines)
+    assert unclear >= len(catalog.scenarios) / 8
+
+
+@SETS
+def test_an_invoice_without_an_order_number_fits_one_order_and_nearly_fits_others(
+    catalog: Catalog,
+) -> None:
+    for case in load_cases(folder(catalog)):
+        if case.pays_order is None:
+            continue
+        orders = {o.po_number: o for o in case.records.purchase_orders}
+        right = orders[case.pays_order]
+        assert case.right_lines is not None
+        billed = {x.description for x in right.lines if x.line_no in case.right_lines.values()}
+        others = [
+            {line.description for line in order.lines}
+            for order in orders.values()
+            if order.vendor_id == right.vendor_id and order != right
+        ]
+        assert not any(billed <= other for other in others), case.id
+        assert any(billed & other for other in others), case.id
+
+
+@SETS
+def test_every_invoice_prints_other_numbers_near_its_own(catalog: Catalog) -> None:
+    for built in build(catalog):
+        assert len(built.sheet.extras.references) >= 3
+        printed = [value for _, value in built.sheet.extras.references]
+        assert built.case.truth.invoice_number not in printed
+
+
+def test_some_tables_run_onto_a_second_page() -> None:
+    texts = [pdf_text(folder(PRACTICE) / case.pdf) for case in load_cases(folder(PRACTICE))]
+    assert any(len(pages) > 1 and "continued" in pages[1] for pages in texts)

@@ -105,13 +105,15 @@ def wrong_fields(read: InvoiceFields, truth: InvoiceFields) -> list[str]:
 def right_lines(case: Case) -> tuple[str | None, dict[int, int]]:
     """The right order, and the order line for each invoice line where that is certain.
 
-    A case doesn't say which lines belong together, but the unit price shows it. If no line or
-    more than one line of the order has that price, the invoice line isn't counted.
+    A generated case says which lines belong together. For the others the unit price shows it: if
+    no line or more than one line of the order has that price, the invoice line isn't counted.
     """
     number = case.pays_order or case.truth.po_number
     order = next((o for o in case.records.purchase_orders if o.po_number == number), None)
     if order is None or UNCLEAR_MATCH & set(case.expected.reasons):
         return None, {}
+    if case.right_lines is not None:
+        return order.po_number, case.right_lines
     found = {}
     for index, line in enumerate(case.truth.lines):
         same = [

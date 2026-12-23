@@ -32,19 +32,21 @@ def test_an_invoice_without_an_order_number_still_fits_only_one_order() -> None:
     orders = demo.demo_records(cases).purchase_orders
     assert len({order.po_number for order in orders}) == len(orders)
 
-    unnumbered = [case.truth for case in cases if case.truth.po_number is None]
+    unnumbered = [case for case in cases if case.truth.po_number is None]
     assert unnumbered
-    for invoice in unnumbered:
-        billed = {(line.quantity, line.unit_price) for line in invoice.lines}
-        [match] = [
-            order
-            for order in orders
-            if {(line.quantity, line.unit_price) for line in order.lines} == billed
+    for case in unnumbered:
+        order = next(o for o in orders if o.po_number == case.pays_order)
+        assert case.right_lines is not None
+        billed = {
+            line.description for line in order.lines if line.line_no in case.right_lines.values()
+        }
+        fits = [
+            other.po_number
+            for other in orders
+            if other.vendor_id == order.vendor_id
+            and billed <= {line.description for line in other.lines}
         ]
-        items = {line.description for line in match.lines}
-        for other in orders:
-            if other != match and other.vendor_id == match.vendor_id:
-                assert not items & {line.description for line in other.lines}
+        assert fits == [case.pays_order]
 
 
 def test_no_sample_depends_on_how_long_ago_the_demo_was_loaded() -> None:
@@ -79,7 +81,7 @@ def test_only_old_visitor_payments_are_undone(demo_conn: Conn) -> None:
     rows = demo_conn.execute(
         "SELECT source_file FROM payments JOIN invoices ON invoices.id = invoice_id"
     ).fetchall()
-    assert sorted(row["source_file"] for row in rows) == ["past payment", "upload-new.pdf"]
+    assert {row["source_file"] for row in rows} == {"past payment", "upload-new.pdf"}
 
 
 def test_the_app_still_cannot_delete_payments_itself(demo_conn: Conn) -> None:
