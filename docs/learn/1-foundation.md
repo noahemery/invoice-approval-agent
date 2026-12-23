@@ -9,7 +9,7 @@ It sets up the database, the data shapes every part shares, and the list of who 
 1. Start in `models.py` and read `InvoiceFields`. That is what the reader will return.
 2. Read `GateFacts`. It puts the invoice next to the real order, receipt and vendor.
 3. Open `gate.py`. `decide()` takes those facts and returns a `Decision`. Today it always escalates.
-4. In `schema.sql`, find `payments`. The `UNIQUE (vendor_id, invoice_number)` line is what stops a retry from paying twice.
+4. In `schema.sql`, find `payments`. The `one_payment_per_invoice` index below it is what stops a retry from paying twice. It compares numbers through `invoice_key`, so `INV-1` and `inv-1 ` count as the same invoice.
 
 ## Why it's built this way
 
@@ -19,7 +19,7 @@ It sets up the database, the data shapes every part shares, and the list of who 
 
 ## Break it
 
-In `schema.sql`, change `UNIQUE (vendor_id, invoice_number)` to `UNIQUE (vendor_id, invoice_number, id)`, which no longer stops duplicates. Start a fresh database with `docker compose down -v && docker compose up -d db`, then run the tests. `test_the_same_invoice_cannot_be_paid_twice` should fail. Change it back and reset the database again.
+In `schema.sql`, find the `one_payment_per_invoice` index and change `invoice_key(invoice_number)` to `invoice_number`. Start a fresh database with `docker compose down -v && docker compose up -d db`, then run the tests. `test_the_same_invoice_cannot_be_paid_twice` should fail for every spelling except the exact copy. Change it back and reset the database again.
 
 ## Interview questions
 

@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from pydantic import ValidationError
 
-from invoice_agent.access import CALLER_SCOPES, TOOL_SCOPES, Caller, Scope, may_call
+from invoice_agent.access import CALLER_SCOPES, TOOL_SCOPES, Caller, may_call
 from invoice_agent.models import (
     Decision,
     GateFacts,
@@ -33,6 +33,7 @@ def clean_facts() -> GateFacts:
             invoice_date=None,
             po_number="PO-1",
             bank_account="111",
+            currency="USD",
             lines=[
                 InvoiceLine(
                     description="Bolts",
@@ -88,12 +89,40 @@ def test_an_escalation_must_say_why() -> None:
         Decision(outcome=Outcome.ESCALATE, reasons=[])
 
 
-def test_the_matcher_can_never_pay() -> None:
-    assert Scope.PAYMENT_EXECUTE not in CALLER_SCOPES[Caller.MATCHER]
-    assert not may_call(CALLER_SCOPES[Caller.MATCHER], "execute_payment")
-    assert may_call(CALLER_SCOPES[Caller.GATE], "execute_payment")
+def test_exactly_who_may_call_what() -> None:
+    reads = {
+        "find_vendors",
+        "get_purchase_order",
+        "search_purchase_orders",
+        "get_receipts",
+        "get_past_invoices",
+    }
+    allowed = {
+        caller: {tool for tool in TOOL_SCOPES if may_call(CALLER_SCOPES[caller], tool)}
+        for caller in Caller
+    }
+    assert allowed == {
+        Caller.INTAKE: {"save_invoice"},
+        Caller.MATCHER: reads | {"save_proposal"},
+        Caller.GATE: reads | {"execute_payment", "escalate_invoice"},
+    }
 
 
 def test_an_unlisted_tool_is_refused_for_everyone() -> None:
-    assert "delete_everything" not in TOOL_SCOPES
     assert not any(may_call(scopes, "delete_everything") for scopes in CALLER_SCOPES.values())
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"lines": []},
+        {"invoice_number": "  "},
+        {"shipping": "-5.00"},
+        {"total": "1.005"},
+        {"approved": True},
+    ],
+)
+def test_impossible_reader_output_is_rejected(change: dict[str, object]) -> None:
+    fields = clean_facts().invoice.model_dump()
+    with pytest.raises(ValidationError):
+        InvoiceFields.model_validate(fields | change)

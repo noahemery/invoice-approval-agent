@@ -4,9 +4,12 @@ from decimal import Decimal
 from pathlib import Path
 
 import psycopg
+import pytest
+from psycopg.conninfo import make_conninfo
 from psycopg.rows import DictRow
 from test_contracts import clean_facts
 
+from invoice_agent import db
 from invoice_agent.cases import Case, PastPayment, Receipt, Records, load_cases, load_records
 from invoice_agent.models import Decision, Outcome
 from invoice_agent.pipeline import process_invoice
@@ -20,7 +23,10 @@ def example_case() -> Case:
         pdf="pdfs/p-001.pdf",
         records=Records(
             vendors=[facts.vendor],
-            purchase_orders=[facts.purchase_order],
+            purchase_orders=[
+                facts.purchase_order,
+                facts.purchase_order.model_copy(update={"po_number": "PO-0"}),
+            ],
             receipts=[
                 Receipt(
                     po_number="PO-1",
@@ -33,9 +39,9 @@ def example_case() -> Case:
                 PastPayment(
                     vendor_id=1,
                     invoice_number="INV-0",
-                    po_number="PO-1",
+                    po_number="PO-0",
                     amount=Decimal("5.00"),
-                    paid_on=date(2026, 12, 2),
+                    paid_days_ago=20,
                     billed={1: Decimal(2)},
                 )
             ],
@@ -60,6 +66,14 @@ def test_records_can_be_loaded_again_and_again(admin_conn: psycopg.Connection[Di
             "FROM payment_lines"
         ).fetchone()
         assert row == {"vendors": 1, "billed": Decimal(2)}
+
+
+def test_loading_records_refuses_a_real_database(database: tuple[str, str]) -> None:
+    with (
+        db.connect(make_conninfo(database[0], dbname="postgres")) as conn,
+        pytest.raises(ValueError, match="_test"),
+    ):
+        load_records(conn, example_case().records)
 
 
 def test_the_unfinished_pipeline_escalates() -> None:

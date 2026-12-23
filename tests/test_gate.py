@@ -26,8 +26,13 @@ from invoice_agent.models import (
 from invoice_agent.policy import Policy
 
 # Written out here so that editing config/policy.toml doesn't break these tests.
+# The 10% cap on extra charges is made up. The real one is in that file.
 POLICY = Policy(
-    payment_limit=Decimal("2500.00"), price_tolerance_pct=Decimal("1.0"), split_window_days=30
+    payment_limit=Decimal("2500.00"),
+    price_tolerance_pct=Decimal("1.0"),
+    extra_charges_cap_pct=Decimal("10.0"),
+    currency="USD",
+    split_window_days=30,
 )
 CENT = Decimal("0.01")
 
@@ -54,6 +59,7 @@ def invoice(*lines: InvoiceLine, **changes: Any) -> InvoiceFields:
         "invoice_date": None,
         "po_number": "PO-1",
         "bank_account": "111",
+        "currency": "USD",
         "lines": list(lines),
         "subtotal": subtotal,
         "tax": tax,
@@ -63,10 +69,15 @@ def invoice(*lines: InvoiceLine, **changes: Any) -> InvoiceFields:
     return InvoiceFields(**(fields | changes))
 
 
-def order(*unit_prices: str, **changes: Any) -> PurchaseOrder:
-    """An open order from vendor 1, with one line for each price. Lines count from 1."""
+def order(*unit_prices: str, quantity: str = "10", **changes: Any) -> PurchaseOrder:
+    """An open order from vendor 1, with one line for each price. Lines count from 1.
+
+    Every line is for the same quantity.
+    """
     lines = [
-        POLine(line_no=n, description="Bolts", quantity=Decimal(10), unit_price=Decimal(price))
+        POLine(
+            line_no=n, description="Bolts", quantity=Decimal(quantity), unit_price=Decimal(price)
+        )
         for n, price in enumerate(unit_prices, start=1)
     ]
     fields: dict[str, Any] = {
@@ -134,7 +145,7 @@ def test_clean_invoice_with_two_lines_tax_and_shipping_is_paid() -> None:
     assert_pays(
         facts(
             invoice=invoice(
-                line(), line("4", "5.00", "20.00"), tax=Decimal("3.15"), shipping=Decimal("8.00")
+                line(), line("4", "5.00", "20.00"), tax=Decimal("3.15"), shipping=Decimal("1.00")
             ),
             proposal=proposal((0, 1), (1, 2)),
             purchase_order=order("2.50", "5.00"),
@@ -177,6 +188,16 @@ def test_order_belongs_to_another_vendor() -> None:
     assert_escalates(case, [Reason.PO_VENDOR_MISMATCH])
 
 
+def test_order_number_on_the_invoice_is_a_different_order() -> None:
+    case = facts(invoice=invoice(line(), po_number="PO-2"))
+    assert_escalates(case, [Reason.PO_NUMBER_MISMATCH])
+
+
+@pytest.mark.parametrize("printed", [None, " po-1 "], ids=["none", "typed differently"])
+def test_order_number_missing_or_typed_differently_is_paid(printed: str | None) -> None:
+    assert_pays(facts(invoice=invoice(line(), po_number=printed)))
+
+
 # Line matching --------------------------------------------------------------
 
 
@@ -198,17 +219,14 @@ def test_match_gives_one_line_two_answers() -> None:
     assert_escalates(case, [Reason.LINE_NOT_MATCHED])
 
 
-def test_match_needs_at_least_one_line() -> None:
-    """Only a shipping charge, so nothing on it can be checked against the order."""
-    case = facts(invoice=invoice(shipping=Decimal("50.00")), proposal=proposal())
-    assert_escalates(case, [Reason.LINE_NOT_MATCHED])
-
-
 # Quantity -------------------------------------------------------------------
 
 
+# These orders are for 100, so only the received rule can object.
+
+
 def test_quantity_just_over_received() -> None:
-    case = facts(received={1: Decimal("9.999")})
+    case = facts(purchase_order=order("2.50", quantity="100"), received={1: Decimal("9.999")})
     assert_escalates(case, [Reason.QUANTITY_OVER_RECEIVED])
 
 
@@ -216,13 +234,18 @@ def test_quantity_when_nothing_was_received() -> None:
     assert_escalates(facts(received={}), [Reason.QUANTITY_OVER_RECEIVED])
 
 
-def test_quantity_exactly_what_is_left_to_bill_is_paid() -> None:
-    assert_pays(facts(received={1: Decimal(14)}, billed={1: Decimal(4)}))
-
-
-def test_quantity_already_billed_does_not_count_again() -> None:
-    case = facts(received={1: Decimal(14)}, billed={1: Decimal("4.001")})
-    assert_escalates(case, [Reason.QUANTITY_OVER_RECEIVED])
+@pytest.mark.parametrize("billed, pays", [("4", True), ("4.001", False)])
+def test_quantity_already_billed_counts_against_received(billed: str, pays: bool) -> None:
+    """14 arrived and this invoice bills 10, so 4 is the most that can be billed before it."""
+    case = facts(
+        purchase_order=order("2.50", quantity="100"),
+        received={1: Decimal(14)},
+        billed={1: Decimal(billed)},
+    )
+    if pays:
+        assert_pays(case)
+    else:
+        assert_escalates(case, [Reason.QUANTITY_OVER_RECEIVED])
 
 
 @pytest.mark.parametrize("received, pays", [("20", True), ("19.999", False)])
@@ -231,12 +254,45 @@ def test_quantity_adds_up_lines_that_share_an_order_line(received: str, pays: bo
     case = facts(
         invoice=invoice(line(), line()),
         proposal=proposal((0, 1), (1, 1)),
+        purchase_order=order("2.50", quantity="100"),
         received={1: Decimal(received)},
     )
     if pays:
         assert_pays(case)
     else:
         assert_escalates(case, [Reason.QUANTITY_OVER_RECEIVED])
+
+
+# Here 100 arrived, so only the ordered rule can object.
+
+
+@pytest.mark.parametrize("billed, pays", [("4", True), ("4.001", False)])
+def test_quantity_over_ordered_even_if_more_arrived(billed: str, pays: bool) -> None:
+    """14 were ordered and this invoice bills 10, so 4 is the most billed before it."""
+    case = facts(
+        purchase_order=order("2.50", quantity="14"),
+        received={1: Decimal(100)},
+        billed={1: Decimal(billed)},
+    )
+    if pays:
+        assert_pays(case)
+    else:
+        assert_escalates(case, [Reason.QUANTITY_OVER_ORDERED])
+
+
+def test_quantity_over_ordered_adds_up_lines_that_share_an_order_line() -> None:
+    case = facts(
+        invoice=invoice(line(), line()),
+        proposal=proposal((0, 1), (1, 1)),
+        purchase_order=order("2.50", quantity="19.999"),
+        received={1: Decimal(100)},
+    )
+    assert_escalates(case, [Reason.QUANTITY_OVER_ORDERED])
+
+
+def test_quantity_over_both_gives_both_reasons() -> None:
+    case = facts(invoice=invoice(line("11", "2.50", "27.50")))
+    assert_escalates(case, [Reason.QUANTITY_OVER_ORDERED, Reason.QUANTITY_OVER_RECEIVED])
 
 
 # Price ----------------------------------------------------------------------
@@ -272,7 +328,6 @@ def test_price_is_compared_with_the_matched_order_line() -> None:
 
 WRONG_TOTALS = {
     "line amount": invoice(line(amount="25.01")),
-    "negative line amount": invoice(line(), line(amount="-25.00")),
     "subtotal": invoice(line(), subtotal=Decimal("25.01")),
     "total too high": invoice(line(), total=Decimal("25.01")),
     "total too low": invoice(line(), total=Decimal("24.99")),
@@ -283,9 +338,7 @@ WRONG_TOTALS = {
 
 @pytest.mark.parametrize("wrong", WRONG_TOTALS.values(), ids=WRONG_TOTALS.keys())
 def test_totals_one_part_is_wrong(wrong: InvoiceFields) -> None:
-    matches = [(n, 1) for n in range(len(wrong.lines))]
-    case = facts(invoice=wrong, proposal=proposal(*matches), received={1: Decimal(20)})
-    assert_escalates(case, [Reason.TOTALS_DO_NOT_ADD_UP])
+    assert_escalates(facts(invoice=wrong), [Reason.TOTALS_DO_NOT_ADD_UP])
 
 
 def test_totals_line_amount_is_rounded_to_the_cent() -> None:
@@ -295,6 +348,35 @@ def test_totals_line_amount_is_rounded_to_the_cent() -> None:
         purchase_order=order("0.3333"),
     )
     assert_pays(case)
+
+
+# Tax and shipping -----------------------------------------------------------
+
+
+def test_extra_charges_exactly_at_the_cap_are_paid() -> None:
+    """The cap in these tests is 10%, and 10% of 25.00 is 2.50."""
+    assert_pays(facts(invoice=invoice(line(), tax=Decimal("1.50"), shipping=Decimal("1.00"))))
+
+
+@pytest.mark.parametrize("tax, shipping", [("1.51", "1.00"), ("2.51", "0.00"), ("0.00", "2.51")])
+def test_extra_charges_one_cent_over_the_cap(tax: str, shipping: str) -> None:
+    case = facts(invoice=invoice(line(), tax=Decimal(tax), shipping=Decimal(shipping)))
+    assert_escalates(case, [Reason.EXTRA_CHARGES_OVER_CAP])
+
+
+def test_extra_charges_on_free_goods() -> None:
+    """10% of nothing is nothing, so any charge is too much."""
+    case = facts(invoice=invoice(line("10", "0", "0.00"), shipping=CENT), purchase_order=order("0"))
+    assert_escalates(case, [Reason.EXTRA_CHARGES_OVER_CAP])
+
+
+# Currency -------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("printed", ["EUR", None], ids=["different", "missing"])
+def test_currency_must_be_the_one_in_the_policy(printed: str | None) -> None:
+    case = facts(invoice=invoice(line(), currency=printed))
+    assert_escalates(case, [Reason.CURRENCY_NOT_SUPPORTED])
 
 
 # Duplicates -----------------------------------------------------------------
@@ -311,6 +393,7 @@ def big_invoice(shipping: str = "0.00") -> dict[str, Any]:
     """1,000 bolts at 2.50, which is exactly the 2,500 limit before shipping."""
     return {
         "invoice": invoice(line("1000", "2.50", "2500.00"), shipping=Decimal(shipping)),
+        "purchase_order": order("2.50", quantity="1000"),
         "received": {1: Decimal(1000)},
     }
 
@@ -351,7 +434,13 @@ def test_concern_free_matcher_cannot_talk_the_gate_into_paying() -> None:
 def test_every_reason_that_applies_is_returned() -> None:
     everything_wrong = facts(
         invoice=invoice(
-            line("10", "300.00", "3000.00"), line(), bank_account="999", total=Decimal("9999.00")
+            line("11", "300.00", "3300.00"),
+            line(),
+            bank_account="999",
+            po_number="PO-9",
+            currency="EUR",
+            shipping=Decimal("500.00"),
+            total=Decimal("9999.00"),
         ),
         proposal=proposal((0, 1), concerns=["Looks altered."]),
         vendor=vendor(approved=False),
@@ -387,8 +476,18 @@ def test_every_reason_is_listed_once_even_if_two_lines_break_it() -> None:
 
 def test_every_number_comes_from_the_policy() -> None:
     strict = Policy(
-        payment_limit=Decimal("20.00"), price_tolerance_pct=Decimal(0), split_window_days=30
+        payment_limit=Decimal("20.00"),
+        price_tolerance_pct=Decimal(0),
+        extra_charges_cap_pct=Decimal(0),
+        currency="EUR",
+        split_window_days=30,
     )
-    case = facts(invoice=invoice(line("10", "2.51", "25.10")))
+    case = facts(invoice=invoice(line("10", "2.51", "25.10"), shipping=Decimal("1.00")))
     assert_pays(case)
-    assert_escalates(case, [Reason.OVER_LIMIT, Reason.PRICE_OVER_TOLERANCE], strict)
+    expected = [
+        Reason.OVER_LIMIT,
+        Reason.PRICE_OVER_TOLERANCE,
+        Reason.EXTRA_CHARGES_OVER_CAP,
+        Reason.CURRENCY_NOT_SUPPORTED,
+    ]
+    assert_escalates(case, expected, strict)
