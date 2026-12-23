@@ -13,6 +13,8 @@ from invoice_agent.models import Decision, Outcome, Reason, Shape
 
 # Above this, a run says more about an outage than about the agent.
 MAX_FAILED_SHARE = 0.1
+# Only the page check gives these reasons. The gate never sees the PDF.
+PAGE_CHECK = {Reason.HIDDEN_TEXT, Reason.READING_MISMATCH}
 
 
 class Verdict(StrEnum):
