@@ -379,6 +379,33 @@ def test_plain_matching_without_an_order_number_needs_exactly_one_that_fits() ->
         assert match(misread(GOOD, po_number=None), records, POLICY).po_number == expected
 
 
+def test_plain_matching_without_an_order_number_ignores_other_vendors() -> None:
+    order = GOOD.records.purchase_orders[0].model_copy(update={"vendor_id": 2})
+    records = GOOD.records.model_copy(update={"purchase_orders": [order]})
+    assert match(misread(GOOD, po_number=None), records, POLICY).po_number is None
+
+
+def test_plain_matching_allows_a_small_price_change() -> None:
+    line = GOOD.truth.lines[0]
+    for change, lines in [(Decimal("1.01"), [1]), (Decimal("1.02"), [])]:
+        printed = line.model_copy(update={"unit_price": line.unit_price * change})
+        found = match(misread(GOOD, lines=[printed]), GOOD.records, POLICY)
+        assert [m.po_line_no for m in found.line_matches] == lines
+
+
+def test_plain_matching_does_not_guess_between_two_vendors_with_one_name() -> None:
+    [vendor] = GOOD.records.vendors
+    twin = vendor.model_copy(update={"id": 2, "name": f"{vendor.name} LLC"})
+    records = GOOD.records.model_copy(update={"vendors": [vendor, twin]})
+    assert match(GOOD.truth, records, POLICY).vendor_id is None
+
+
+def test_plain_matching_ignores_how_an_order_number_is_written() -> None:
+    for number, found in [("PO 1", "PO-1"), ("#1", "PO-1"), ("PO-11", None)]:
+        printed = misread(GOOD, po_number=number)
+        assert match(printed, GOOD.records, POLICY).po_number == found
+
+
 def facts_for(invoice: InvoiceFields, records: Records) -> Any:
     return gather_facts(invoice, match(invoice, records, POLICY), records, POLICY)
 
