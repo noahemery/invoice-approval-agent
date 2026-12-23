@@ -174,15 +174,15 @@ class Guard(MethodMiddleware):
             raise _not_logged() from error
 
     def _clean(self, value: Any) -> Any:
-        """Remove tokens, and characters Postgres can't store.
+        """Remove tokens, and values Postgres can't store.
 
-        Otherwise a refused caller could stay out of the log by sending one of those characters.
+        Otherwise a refused caller could stay out of the log by sending one of those values.
         """
         match value:
             case str():
                 for secret in self._secrets:
                     value = value.replace(secret, "[token removed]")
-                return value.replace("\0", "\ufffd").encode(errors="replace").decode()
+                return value.replace("\0", "\ufffd")
             case float() if not math.isfinite(value):
                 return str(value)
             case dict():

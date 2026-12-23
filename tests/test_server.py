@@ -525,11 +525,11 @@ async def test_a_token_never_reaches_the_audit_log_or_the_server_log(
     assert token not in " ".join(ours)
 
 
-@pytest.mark.parametrize("trick", ["\0", "\ud800", 10**30, [["\0"]]], ids=repr)
-async def test_odd_characters_cannot_hide_a_refused_call(
-    api: Api, shop: Shop, trick: object
-) -> None:
-    """Postgres can't store some characters. An attacker could use one to stay out of the log."""
+@pytest.mark.parametrize(
+    "trick", ["\0", {"\0": 1}, [["\0"]], float("nan"), float("inf"), 10**30], ids=repr
+)
+async def test_odd_values_cannot_hide_a_refused_call(api: Api, shop: Shop, trick: object) -> None:
+    """Postgres can't store some values. An attacker could use one to stay out of the log."""
     invoice = shop.invoice()
     raw = json.dumps(
         {
@@ -548,10 +548,9 @@ async def test_odd_characters_cannot_hide_a_refused_call(
     }
     async with api.http(TOKENS[Caller.MATCHER]) as http:
         reply = await http.post("http://localhost:8000/mcp", content=raw, headers=headers)
-    print("STATUS", trick, reply.status_code, reply.text)
-    if reply.status_code == 200:  # otherwise the message was rejected before it was a call
-        [entry] = shop.log(invoice)
-        assert entry["allowed"] is False
+    assert "not allowed" in reply.text
+    [entry] = shop.log(invoice)
+    assert entry["allowed"] is False
 
 
 async def test_a_tool_that_fails_is_logged_and_leaves_nothing_behind(
@@ -611,8 +610,8 @@ async def test_order_search_puts_the_closest_description_first(api: Api, shop: S
         for description, best in [("bolts, M8 (100ct)", shop.po), ("A4 paper", other)]:
             arguments = {"vendor_id": shop.vendor, "description": description}
             result = await client.call_tool("search_purchase_orders", arguments)
-            assert isinstance(result.structured_content, list)
-            assert result.structured_content[0]["po_number"] == best
+            assert result.structured_content is not None
+            assert result.structured_content["result"][0]["po_number"] == best
 
 
 async def test_a_missing_record_says_so(api: Api, shop: Shop) -> None:
