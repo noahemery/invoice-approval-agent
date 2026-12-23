@@ -14,8 +14,8 @@ import torch
 from peft import PeftModel
 from prompt import pdf_text, render_prompt
 from readings import append_reading, make_reading
-from train import BASE_MODEL, RUN_FILE, pick_dtype, require_gpu, vendor_key
-from transformers import AutoModelForCausalLM, AutoTokenizer
+from train import BASE_MODEL, RUN_FILE, load_model, require_gpu, vendor_key
+from transformers import AutoTokenizer
 
 from invoice_agent.cases import Case, load_cases
 
@@ -40,7 +40,7 @@ def read(args: argparse.Namespace) -> None:
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     tokenizer = AutoTokenizer.from_pretrained(base, padding_side="left")
-    model = AutoModelForCausalLM.from_pretrained(base, dtype=pick_dtype())
+    model = load_model(base)
     if args.adapter:
         model = PeftModel.from_pretrained(model, args.adapter).merge_and_unload()
     model.to(device).eval()

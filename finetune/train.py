@@ -39,6 +39,11 @@ def pick_dtype() -> torch.dtype:
     return torch.bfloat16 if ready else torch.float32
 
 
+def load_model(name: str) -> Any:
+    # On a GPU, Transformers would download a speed-up that crashes without the `triton` package.
+    return AutoModelForCausalLM.from_pretrained(name, dtype=pick_dtype(), use_kernels=False)
+
+
 def load_training_cases(folder: Path) -> list[Case]:
     if NEVER_TRAIN_ON & set(folder.resolve().parts):
         raise SystemExit(f"{folder} is for testing, so it can't be used for training")
@@ -100,7 +105,7 @@ def train(args: argparse.Namespace) -> None:
     train_cases, check_cases = split_by_vendor(cases, args.check_share, args.seed)
 
     tokenizer = AutoTokenizer.from_pretrained(args.model)
-    model = AutoModelForCausalLM.from_pretrained(args.model, dtype=pick_dtype())
+    model = load_model(args.model)
     trainer = SFTTrainer(
         model=model,
         processing_class=tokenizer,

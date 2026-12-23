@@ -32,7 +32,15 @@ from evals.score import (
 )
 from invoice_agent import db
 from invoice_agent.cases import Case, CaseResult, Records
-from invoice_agent.models import Decision, InvoiceFields, LineMatch, Outcome, Proposal, Reason
+from invoice_agent.models import (
+    Decision,
+    InvoiceFields,
+    LineMatch,
+    Outcome,
+    POStatus,
+    Proposal,
+    Reason,
+)
 from invoice_agent.pipeline import PipelineResult
 
 INFO = RunInfo(dataset="made-up", model="none", commit="abc", at=datetime(2026, 12, 23, tzinfo=UTC))
@@ -303,7 +311,7 @@ def test_the_page_shows_what_matters() -> None:
     assert "$0.0244 per invoice" in page
     assert "Payments are simulated" in page
     # Plain matching missed all nine good ones. The agent got seven right but paid bad-0.
-    assert "the matcher fixed 7 mistakes and added 1." in page
+    assert "The AI matcher fixed 7 mistakes and added 1." in page
 
 
 def test_wrong_payments_are_listed_first() -> None:
@@ -316,40 +324,90 @@ def test_the_file_has_the_same_numbers() -> None:
     assert data["is_a_score"] is True
     assert data["agent"]["correct"]["count"] == 15
     assert data["agent"]["cost_usd_per_invoice"] == "0.024444"
-    assert data["rules_only"]["wrong_payments"] == 0
+    assert data["without_ai_matching"]["wrong_payments"] == 0
 
 
-# Rules only -----------------------------------------------------------------
+# Without AI matching ----------------------------------------------------------------
 
 
-def test_plain_matching_ignores_only_capitals_spaces_and_punctuation() -> None:
+@pytest.mark.parametrize(
+    ("printed", "known", "same"),
+    [
+        ("ACME  Supply.", "Acme Supply", True),
+        ("Bolt & Tool", "Bolt and Tool, Inc.", True),
+        ("Hi-Vale Safety", "Hivale Safety LLC", True),
+        ("Acme Supplies", "Acme Supply", False),
+        ("Acme", "Acme Supply", False),
+        ("Company", "Inc", False),
+    ],
+)
+def test_plain_matching_compares_company_names(printed: str, known: str, same: bool) -> None:
+    [vendor] = GOOD.records.vendors
+    records = GOOD.records.model_copy(
+        update={"vendors": [vendor.model_copy(update={"name": known})]}
+    )
+    found = match(misread(GOOD, vendor_name=printed), records, POLICY)
+    assert (found.vendor_id == vendor.id) is same
+
+
+def test_plain_matching_finds_lines_by_price() -> None:
     line = GOOD.truth.lines[0]
-    same = misread(
-        GOOD,
-        vendor_name="ACME  Supply.",
-        lines=[line.model_copy(update={"description": "bolts "})],
-    )
-    different = misread(
-        GOOD,
-        vendor_name="Acme Supplies",
-        lines=[line.model_copy(update={"description": "Hex bolts"})],
-    )
-    found = match(same, GOOD.records)
-    assert found.vendor_id == 1
-    assert [m.po_line_no for m in found.line_matches] == [1]
-    missed = match(different, GOOD.records)
-    assert missed.vendor_id is None
-    assert missed.line_matches == []
+    for price, matched_lines in [(line.unit_price, [1]), (line.unit_price * 2, [])]:
+        renamed = line.model_copy(update={"description": "HX BLT", "unit_price": price})
+        found = match(misread(GOOD, lines=[renamed]), GOOD.records, POLICY)
+        assert [m.po_line_no for m in found.line_matches] == matched_lines
 
 
-def test_plain_matching_copes_with_no_order_number() -> None:
-    found = match(misread(GOOD, po_number=None), GOOD.records)
-    assert found.po_number is None
-    assert found.line_matches == []
+def test_plain_matching_uses_the_wording_when_two_prices_are_the_same() -> None:
+    order = GOOD.records.purchase_orders[0]
+    line = GOOD.truth.lines[0]
+    twin = order.lines[0].model_copy(update={"line_no": 2, "description": "Washers"})
+    orders = [order.model_copy(update={"lines": [*order.lines, twin]})]
+    records = GOOD.records.model_copy(update={"purchase_orders": orders})
+    for wording, matched_lines in [("WASHERS", [2]), ("Nuts", [])]:
+        printed = misread(GOOD, lines=[line.model_copy(update={"description": wording})])
+        found = match(printed, records, POLICY)
+        assert [m.po_line_no for m in found.line_matches] == matched_lines
+
+
+def test_plain_matching_without_an_order_number_needs_exactly_one_that_fits() -> None:
+    order = GOOD.records.purchase_orders[0]
+    other = order.model_copy(update={"po_number": "PO-2"})
+    closed = other.model_copy(update={"status": POStatus.CLOSED})
+    for orders, expected in [([order], "PO-1"), ([order, closed], "PO-1"), ([order, other], None)]:
+        records = GOOD.records.model_copy(update={"purchase_orders": orders})
+        assert match(misread(GOOD, po_number=None), records, POLICY).po_number == expected
+
+
+def test_plain_matching_without_an_order_number_ignores_other_vendors() -> None:
+    order = GOOD.records.purchase_orders[0].model_copy(update={"vendor_id": 2})
+    records = GOOD.records.model_copy(update={"purchase_orders": [order]})
+    assert match(misread(GOOD, po_number=None), records, POLICY).po_number is None
+
+
+def test_plain_matching_allows_a_small_price_change() -> None:
+    line = GOOD.truth.lines[0]
+    for change, lines in [(Decimal("1.01"), [1]), (Decimal("1.02"), [])]:
+        printed = line.model_copy(update={"unit_price": line.unit_price * change})
+        found = match(misread(GOOD, lines=[printed]), GOOD.records, POLICY)
+        assert [m.po_line_no for m in found.line_matches] == lines
+
+
+def test_plain_matching_does_not_guess_between_two_vendors_with_one_name() -> None:
+    [vendor] = GOOD.records.vendors
+    twin = vendor.model_copy(update={"id": 2, "name": f"{vendor.name} LLC"})
+    records = GOOD.records.model_copy(update={"vendors": [vendor, twin]})
+    assert match(GOOD.truth, records, POLICY).vendor_id is None
+
+
+def test_plain_matching_ignores_how_an_order_number_is_written() -> None:
+    for number, found in [("PO 1", "PO-1"), ("#1", "PO-1"), ("PO-11", None)]:
+        printed = misread(GOOD, po_number=number)
+        assert match(printed, GOOD.records, POLICY).po_number == found
 
 
 def facts_for(invoice: InvoiceFields, records: Records) -> Any:
-    return gather_facts(invoice, match(invoice, records), records, POLICY)
+    return gather_facts(invoice, match(invoice, records, POLICY), records, POLICY)
 
 
 def paid_before(**changes: Any) -> Records:
