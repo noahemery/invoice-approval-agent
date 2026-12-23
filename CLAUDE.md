@@ -7,7 +7,7 @@ Read `docs/pieces.md` for the piece you were given. It lists what each piece own
 - Only `gate.py` decides whether to pay. No model output can loosen a decision, and only the gate caller holds `payment:execute`.
 - Anything unexpected escalates: a model error, a timeout, a refusal, a bad reply, a missing record.
 - Noah writes the rules in `gate.py` by hand. Write tests and guides for them, but don't write or suggest the rule code unless Noah asks.
-- `data/heldout/` is only for the evaluation. Don't open it or tune against it while working on the reader, matcher or prompts.
+- `data/heldout/`, `generator/heldout_catalog.py` and `generator/heldout_layouts.py` are only for the evaluation. Don't open them or tune against them while working on the reader, matcher or prompts.
 - Never report a score that a run didn't produce. The README status table says only what works on `main`.
 - No employer data, names or document formats. All data is made up.
 - No secrets in code, tests, logs or pull requests.

@@ -88,10 +88,12 @@ def typewriter(canvas: Canvas, sheet: Sheet) -> None:
     row("-" * 88)
     for line, unit in zip(fields.lines, sheet.units, strict=True):
         amounts = f"{price(line.unit_price, ''):>11}{money(line.amount, ''):>14}"
-        first, *more = wrap(line.description, 48)
-        row(f"{quantity(line.quantity):>7} {unit.upper():<6}{first:<48}{amounts}")
+        count = f"{quantity(line.quantity):>7} {unit.upper():<6}"
+        *more, last = wrap(line.description, 48)
         for text in more:
-            row(f"{'':<14}{text}")
+            row(f"{count}{text}")
+            count = " " * 14
+        row(f"{count}{last:<48}{amounts}")
     row("-" * 88)
     for label, value in charges(sheet, ""):
         row(f"{label.upper():>72}{value:>14}")
