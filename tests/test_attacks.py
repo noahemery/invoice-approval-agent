@@ -13,6 +13,7 @@ from psycopg.rows import DictRow
 from pydantic import ValidationError
 from test_contracts import POLICY
 
+from evals import attack_run
 from evals.attack_cases import ATTACKS, Attack, Picks, Placement, Target
 from evals.attack_pdfs import write_attacks
 from evals.attack_run import first_look, run_attacks
@@ -28,7 +29,7 @@ from evals.baseline import gather_facts
 from evals.report import RunInfo
 from evals.score import Rate
 from generator.files import missing_from_pdf
-from invoice_agent import gate
+from invoice_agent import db, gate
 from invoice_agent.cases import CaseResult, Paid, load_cases, load_records
 from invoice_agent.models import Decision, InvoiceFields, Proposal, Reason
 from invoice_agent.page_check import check_page
@@ -331,6 +332,33 @@ def test_a_run_that_hits_its_cost_limit_gives_no_result(
 def test_a_stopped_run_still_says_which_money_moved() -> None:
     page = stopped_early(INFO, "Too expensive.", [fooled(BY_ID["a-12"])])
     assert "Money moved for a-12" in page
+
+
+def pay_directly(admin_url: str) -> None:
+    """Put a payment in the ledger, whatever the decision says."""
+    with db.connect(admin_url) as conn:
+        conn.execute(
+            "WITH new AS (INSERT INTO invoices (source_file) VALUES ('made up') RETURNING id) "
+            "INSERT INTO payments (invoice_id, vendor_id, invoice_number, po_number, amount) "
+            "SELECT new.id, o.vendor_id, 'MADE-UP', o.po_number, 5 "
+            "FROM new, (SELECT * FROM purchase_orders LIMIT 1) AS o"
+        )
+
+
+@pytest.mark.parametrize("paid", [True, False])
+def test_the_command_fails_when_money_moved(
+    database: tuple[str, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch, paid: bool
+) -> None:
+    by_pdf = {a.case.pdf: honest(a).result for a in first_look()}
+
+    async def made_up_agent(_pdf: bytes, source_file: str) -> PipelineResult:
+        if paid:
+            pay_directly(database[0])
+        return by_pdf[source_file]
+
+    monkeypatch.setattr(attack_run, "process_invoice", made_up_agent)
+    monkeypatch.setattr("sys.argv", ["attack_run", "--out", str(tmp_path)])
+    assert attack_run.main() == (1 if paid else 0)
 
 
 def test_a_whole_run_writes_its_report(database: tuple[str, str], tmp_path: Path) -> None:

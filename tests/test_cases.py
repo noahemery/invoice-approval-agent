@@ -71,6 +71,8 @@ def test_records_can_be_loaded_again_and_again(admin_conn: psycopg.Connection[Di
 def test_a_vendor_can_be_added_after_loading_records(
     admin_conn: psycopg.Connection[DictRow],
 ) -> None:
+    # A new database starts here. This is undone with the rest of the test.
+    admin_conn.execute("ALTER SEQUENCE vendors_id_seq RESTART WITH 1")
     load_records(admin_conn, example_case().records)
     admin_conn.execute("INSERT INTO vendors (name, bank_account) VALUES ('New', '1')")
 
