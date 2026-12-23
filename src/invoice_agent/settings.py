@@ -20,6 +20,10 @@ def app_database_url() -> str:
     return os.environ["DATABASE_URL"]
 
 
+def caller_token(caller: Caller) -> str:
+    return os.environ[f"{caller.name}_TOKEN"]
+
+
 def daily_upload_limit() -> int:
     """How many invoices the public page processes per day, for everyone together.
 
@@ -29,12 +33,12 @@ def daily_upload_limit() -> int:
 
 
 def caller_tokens() -> dict[Caller, str]:
-    """Only the server needs them all. Give each caller its own token and nothing else."""
-    return {
-        Caller.INTAKE: os.environ["INTAKE_TOKEN"],
-        Caller.MATCHER: os.environ["MATCHER_TOKEN"],
-        Caller.GATE: os.environ["GATE_TOKEN"],
-    }
+    """Only the server needs them all."""
+    return {caller: caller_token(caller) for caller in Caller}
+
+
+def server_url() -> str:
+    return os.environ.get("INVOICE_SERVER_URL", "http://127.0.0.1:8000/mcp")
 
 
 def policy_path() -> Path:
