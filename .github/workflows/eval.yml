@@ -68,6 +68,21 @@ jobs:
         if: steps.ready.outputs.go
       - run: uv sync --locked
         if: steps.ready.outputs.go
+      - name: Start the invoice server
+        if: steps.ready.outputs.go
+        # The agent reaches every record through this server. The tokens last for one run.
+        run: |
+          for caller in INTAKE MATCHER GATE; do
+            token=$(openssl rand -hex 32)
+            echo "::add-mask::$token"
+            export "${caller}_TOKEN=$token"
+            echo "${caller}_TOKEN=$token" >> "$GITHUB_ENV"
+          done
+          uv run invoice-agent setup-db
+          nohup uv run invoice-agent serve > server.log 2>&1 &
+          # Any reply means it is up. If none comes, the step fails before a model is called.
+          curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused \
+            http://127.0.0.1:8000/mcp || { cat server.log; exit 1; }
       - name: Run the invoices
         if: steps.ready.outputs.go
         env:

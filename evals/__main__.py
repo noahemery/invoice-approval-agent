@@ -1,4 +1,7 @@
-"""Run it with: uv run --env-file .env python -m evals data/practice --limit 10"""
+"""Start the server first: uv run --env-file .env invoice-agent serve
+
+Then, in another terminal: uv run --env-file .env python -m evals data/practice --limit 10
+"""
 
 import argparse
 import logging
