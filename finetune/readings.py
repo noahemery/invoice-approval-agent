@@ -44,9 +44,13 @@ def make_reading(
 
 def append_reading(path: Path, reading: Reading) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("a") as file:
+    with path.open("a", encoding="utf-8") as file:
         file.write(reading.model_dump_json() + "\n")
 
 
 def load_readings(path: Path) -> list[Reading]:
-    return [Reading.model_validate_json(line) for line in path.read_text().splitlines() if line]
+    return [
+        Reading.model_validate_json(line)
+        for line in path.read_text(encoding="utf-8").splitlines()
+        if line
+    ]

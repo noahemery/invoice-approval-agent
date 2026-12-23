@@ -25,14 +25,14 @@ def test_a_trained_adapter_reads_back_what_it_learned(
     monkeypatch.setattr(train, "split_by_vendor", lambda cases, *_: (cases, cases))
     monkeypatch.setattr(read_local, "refuse_seen_vendors", lambda *_: None)
     options = ["--data", str(data), "--out", str(run), "--model", str(tiny_model)]
-    options += ["--learning-rate", "5e-3", "--rank", "64"]
+    options += ["--learning-rate", "5e-3", "--rank", "64", "--cpu"]
     train.train(train.parse_args([*options, "--epochs", "2"]))
     train.train(train.parse_args([*options, "--epochs", "150", "--resume"]))
     log = json.loads((run / train.RUN_FILE).read_text())["log"]
     assert log[-1]["epoch"] == 150
 
     before, after = tmp_path / "before.jsonl", tmp_path / "after.jsonl"
-    reading = ["--data", str(data), "--max-new-tokens", "400"]
+    reading = ["--data", str(data), "--max-new-tokens", "400", "--cpu"]
     read_local.read(
         read_local.parse_args([*reading, "--model", str(tiny_model), "--out", str(before)])
     )
@@ -86,3 +86,11 @@ def test_a_set_with_training_vendors_is_refused() -> None:
             ],
             {"vendors": ["Birch & Co"]},
         )
+
+
+def test_a_missing_gpu_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("torch.cuda.is_available", lambda: False)
+    with pytest.raises(SystemExit, match="can't find an NVIDIA GPU"):
+        train.train(train.parse_args(["--data", "x", "--out", "y"]))
+    with pytest.raises(SystemExit, match="can't find an NVIDIA GPU"):
+        read_local.read(read_local.parse_args(["--data", "x", "--out", "y"]))
