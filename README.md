@@ -40,6 +40,8 @@ These are 60 held-out invoices, with vendors and layouts that aren't in the prac
 
 It cost $0.0027 per invoice and typically took 9.3 seconds.
 
+**The weakest step is reading.** Only 46 of 60 invoices (77%) were read with every field exactly right. The matcher then paired 331 of 350 lines with the right order line. It left the other 19 for a person and matched none wrongly.
+
 **How far to trust this:**
 
 - **It's a small set.** The true rate of right decisions is probably between 82% and 96%. The true rate of bad invoices paid could be as high as about 11%.
