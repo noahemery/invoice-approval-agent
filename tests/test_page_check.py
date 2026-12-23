@@ -167,3 +167,9 @@ def test_a_file_that_is_not_a_pdf_raises() -> None:
 def test_a_very_long_pdf_raises() -> None:
     with pytest.raises(ValueError, match="more than 20 pages"):
         check_page(pdf(pages=21), fields())
+
+
+@pytest.mark.parametrize("lookalike", ["INV-1\u200b", "INV\u00a0-1", "INV-\u00ad1", "INV\u20131"])
+def test_an_invoice_number_with_lookalike_characters_is_refused(lookalike: str) -> None:
+    with pytest.raises(ValueError, match="invoice_number"):
+        fields(invoice_number=lookalike)
