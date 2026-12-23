@@ -35,7 +35,8 @@ fit and no other order fits as well. Otherwise set po_number to null.
 shorten and reorder words, so work out what each abbreviation stands for and compare it with every \
 line of the order. The quantity can differ, because orders arrive in parts. The same pack can be \
 described in two ways, such as "gross" and "box of 144". A matching unit price supports a match \
-but is never enough by itself.
+but is never enough by itself. Several invoice lines can match the same order line, because \
+vendors split an item over lines; the payment rules add up their quantities.
    Leave a line out if no order line is the same item, if one side counts single items and the \
 other counts packs, or if you can't tell which order line it is. A line left out goes to a person. \
 A wrong match could pay for the wrong thing, so it is worse.
@@ -46,9 +47,13 @@ the order is open and belongs to the vendor, prices, quantities received, arithm
 shipping, currency, repeated invoice numbers and the payment limit. Never list these as concerns, \
 even when one looks wrong. Orders don't show tax or shipping, so a charge for either is normal.
 
-concerns: only problems those rules can't see, such as a past invoice for the same goods under a \
-slightly different number. Each concern sends the invoice to a person, so leave the list empty \
-when there is no real problem.
+concerns: only problems those rules can't see. The main one is billing twice. Add a concern when \
+a past invoice's number is this one with something small added or removed, such as "-2" or a \
+dash, or when a past invoice has both the same order and the same amount. These are normal, so \
+don't list them: a past invoice for a different amount on the same order, which is a part \
+delivery, and the same goods or amount on a different order, which is a repeat order. A line you \
+left out already goes to a person, so explain it below and not here. Each concern sends the \
+invoice to a person, so leave the list empty when there is no real problem.
 explanation: one or two sentences a reviewer can check, naming the records you used, and \
 why you left out any line."""
 
