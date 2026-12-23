@@ -7,11 +7,12 @@ gate checks the fields against the company's own records.
 
 import base64
 from datetime import date
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, StringConstraints
 
 from invoice_agent.llm import Claude, ModelError, last_text
-from invoice_agent.models import InvoiceFields, NonBlank
+from invoice_agent.models import InvoiceFields
 
 MAX_PDF_BYTES = 10_000_000
 
@@ -26,9 +27,8 @@ missing value: a later step looks for exactly those problems.
 
 - Write numbers plainly, with a dot for decimals and no currency sign or thousands separator: \
 1250.00.
-- subtotal, tax and shipping: use 0.00 when the invoice doesn't show one. If there is no separate \
-subtotal, use the sum before tax and shipping only if it is printed; otherwise use the total when \
-there is no tax or shipping.
+- tax and shipping: use 0.00 when the invoice doesn't show one.
+- subtotal: if none is shown and there is no tax or shipping, repeat the total.
 - lines: every billed line, in order, with the description as printed. Leave out subtotal, tax, \
 shipping and total rows.
 - invoice_date: null if missing, or if day and month can't be told apart.
@@ -36,10 +36,16 @@ shipping and total rows.
 - currency: the three-letter code. A plain dollar sign means USD. Null if no currency is shown.
 - bank_account: the account number to pay into, exactly as printed. Null if there isn't one.
 
-Set invoice to null and say why in problem when the document can't be copied faithfully: it isn't \
-an invoice, holds more than one invoice, has a discount or credit, is missing \
-a vendor name, invoice number, line amount or total, or shows two different values for the same \
-field. Otherwise set problem to null."""
+Set invoice to null and say why in problem when the document can't be copied faithfully:
+- It isn't an invoice, or holds more than one.
+- It has a discount or credit.
+- It shows two different values for the same field.
+- The vendor name, invoice number or total is missing.
+- A line has no quantity, unit price or amount.
+- There is no subtotal and you would have to calculate it.
+Otherwise set problem to null."""
+
+NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
 
 
 class Reply(BaseModel):

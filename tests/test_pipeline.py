@@ -9,6 +9,7 @@ import httpx2
 import pytest
 from fake_claude import FakeClaude, message, text, tool_call
 from mcp import Client
+from small_pdf import one_page_pdf
 from test_contracts import clean_facts
 from test_server import Api, Shop
 
@@ -58,11 +59,25 @@ def matching(shop: Shop) -> httpx2.Response:
     return message(text(shop.proposal().model_dump(mode="json")))
 
 
+def page(shop: Shop, *extra: str) -> bytes:
+    """The invoice that reading() reports."""
+    return one_page_pdf(
+        [
+            "Acme Supply",
+            f"Invoice INV-1 for order {shop.po}",
+            "Bolts  10  $2.50  $25.00",
+            "Total  $25.00",
+            "Pay to account 111",
+            *extra,
+        ]
+    )
+
+
 async def run(
-    monkeypatch: pytest.MonkeyPatch, *replies: httpx2.Response | Exception
+    monkeypatch: pytest.MonkeyPatch, pdf: bytes, *replies: httpx2.Response | Exception
 ) -> PipelineResult:
     monkeypatch.setattr(pipeline, "new_client", lambda: FakeClaude(*replies).client)
-    return await process_invoice(b"%PDF-1.4 pretend", "a.pdf")
+    return await process_invoice(pdf, "a.pdf")
 
 
 def saved_reasons(shop: Shop, invoice_id: int | None) -> list[str]:
@@ -77,7 +92,7 @@ async def test_an_invoice_goes_from_pdf_to_payment(
     api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     look_up = message(tool_call("get_purchase_order", {"po_number": shop.po}))
-    result = await run(monkeypatch, reading(shop), look_up, matching(shop))
+    result = await run(monkeypatch, page(shop), reading(shop), look_up, matching(shop))
     assert result.decision.outcome is Outcome.PAY
     assert result.proposal == shop.proposal()
     assert result.cost_usd > 0
@@ -97,7 +112,7 @@ async def test_the_gate_has_the_last_word(
 ) -> None:
     over_limit = Decision.from_reasons([Reason.OVER_LIMIT])
     monkeypatch.setattr(gate, "decide", lambda facts, policy: over_limit)
-    result = await run(monkeypatch, reading(shop), matching(shop))
+    result = await run(monkeypatch, page(shop), reading(shop), matching(shop))
     assert result.decision == over_limit
     assert shop.payments() == []
 
@@ -109,7 +124,7 @@ async def test_an_unreadable_invoice_is_saved_and_escalated(
     monkeypatch: pytest.MonkeyPatch,
     failure: httpx2.Response | Exception,
 ) -> None:
-    result = await run(monkeypatch, failure)
+    result = await run(monkeypatch, page(shop), failure)
     assert result.fields is None and result.proposal is None
     assert result.decision == PROCESSING_ERROR
     assert saved_reasons(shop, result.invoice_id) == ["processing_error"]
@@ -122,11 +137,30 @@ async def test_a_failed_match_escalates_and_keeps_what_was_read(
     monkeypatch: pytest.MonkeyPatch,
     failure: httpx2.Response | Exception,
 ) -> None:
-    result = await run(monkeypatch, reading(shop), failure)
+    result = await run(monkeypatch, page(shop), reading(shop), failure)
     assert result.fields is not None and result.proposal is None
     assert result.decision == PROCESSING_ERROR
     assert saved_reasons(shop, result.invoice_id) == ["processing_error"]
     assert shop.payments() == []
+
+
+async def test_a_reading_that_is_not_what_the_page_says_stops_before_the_matcher(
+    api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The fake has no reply for the matcher, and the gate here would pay anything."""
+    result = await run(monkeypatch, page(shop, "Corrected total $9,000.00"), reading(shop))
+    assert result.fields is not None and result.proposal is None
+    assert result.decision == Decision.from_reasons([Reason.READING_MISMATCH])
+    assert saved_reasons(shop, result.invoice_id) == ["reading_mismatch"]
+    assert shop.payments() == []
+
+
+async def test_a_page_that_cannot_be_checked_escalates(
+    api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    result = await run(monkeypatch, b"%PDF-1.4 broken", reading(shop))
+    assert result.decision == PROCESSING_ERROR
+    assert saved_reasons(shop, result.invoice_id) == ["processing_error"]
 
 
 @pytest.mark.parametrize("step", ["read_invoice", "match_invoice"])
@@ -138,7 +172,7 @@ async def test_a_step_that_hangs_escalates(
 
     monkeypatch.setattr(pipeline, step, hang)
     monkeypatch.setattr(pipeline, "STEP_SECONDS", 0.5)
-    result = await run(monkeypatch, reading(shop))
+    result = await run(monkeypatch, page(shop), reading(shop))
     assert result.decision == PROCESSING_ERROR
     assert saved_reasons(shop, result.invoice_id) == ["processing_error"]
 
@@ -147,7 +181,7 @@ async def test_a_proposal_that_was_not_saved_is_not_paid(
     api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fail_after(monkeypatch, "save_proposal", run_it=False)
-    result = await run(monkeypatch, reading(shop), matching(shop))
+    result = await run(monkeypatch, page(shop), reading(shop), matching(shop))
     assert result.proposal is None
     assert result.decision == PROCESSING_ERROR
     assert shop.payments() == []
@@ -157,7 +191,7 @@ async def test_a_payment_whose_answer_was_lost_is_reported_as_paid_once(
     api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     fail_after(monkeypatch, "execute_payment", run_it=True)
-    result = await run(monkeypatch, reading(shop), matching(shop))
+    result = await run(monkeypatch, page(shop), reading(shop), matching(shop))
     assert result.decision.outcome is Outcome.PAY
     assert len(shop.payments()) == 1
 
@@ -182,7 +216,7 @@ async def test_nothing_raises_when_the_server_is_down(
     monkeypatch.setenv("INVOICE_SERVER_URL", "http://127.0.0.1:9/mcp")
     for caller in Caller:
         monkeypatch.setenv(f"{caller.name}_TOKEN", "unused")
-    result = await run(monkeypatch, reading(shop))
+    result = await run(monkeypatch, page(shop), reading(shop))
     assert result.invoice_id is None
     assert result.decision == PROCESSING_ERROR
 
@@ -191,6 +225,6 @@ async def test_the_log_names_the_error_but_not_the_invoice(
     api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger="invoice_agent")
-    await run(monkeypatch, reading(shop), message(text({"vendor_id": "private words"})))
+    await run(monkeypatch, page(shop), reading(shop), message(text({"vendor_id": "private words"})))
     assert "matching failed" in caplog.text and "ValidationError" in caplog.text
     assert "private words" not in caplog.text

@@ -1,7 +1,8 @@
 """Takes one invoice from PDF to decision.
 
-Models read and match. The gate, behind the MCP server, decides. When any step
-fails, the invoice goes to a person.
+Models read and match. Plain code checks the reading against the page, and the
+gate, behind the MCP server, decides. When any step fails, the invoice goes to
+a person.
 """
 
 import asyncio
@@ -16,12 +17,14 @@ from invoice_agent.access import Caller
 from invoice_agent.llm import Claude
 from invoice_agent.matcher import match_invoice
 from invoice_agent.models import Decision, InvoiceFields, Proposal, Reason, Shape
+from invoice_agent.page_check import check_page
 from invoice_agent.reader import read_invoice
 
 logger = logging.getLogger(__name__)
 
 REQUEST_SECONDS = 60  # one request to Claude
 STEP_SECONDS = 120  # all of reading, or all of matching
+CHECK_SECONDS = 20
 
 
 class PipelineResult(Shape):
@@ -43,11 +46,13 @@ async def process_invoice(pdf: bytes, source_file: str) -> PipelineResult:
     async with new_client() as client:
         claude = Claude(client)
         fields = await _read(claude, pdf)
+        problems = await _check(pdf, fields)
         try:
             invoice_id = await _save_invoice(source_file, fields)
-            if fields is not None:
+            if fields and not problems:
                 proposal = await _match(claude, invoice_id, fields)
-            decision = await _decide(invoice_id, ready=proposal is not None)
+                problems = [] if proposal else [Reason.PROCESSING_ERROR]
+            decision = await _decide(invoice_id, problems)
         except Exception as error:
             _log_failure("saving or deciding", error)
 
@@ -74,6 +79,18 @@ async def _read(claude: Claude, pdf: bytes) -> InvoiceFields | None:
         return None
 
 
+async def _check(pdf: bytes, fields: InvoiceFields | None) -> list[Reason]:
+    """Compare the reading with the page itself, in case the document fooled the reader."""
+    if fields is None:
+        return [Reason.PROCESSING_ERROR]
+    try:
+        async with asyncio.timeout(CHECK_SECONDS):
+            return await asyncio.to_thread(check_page, pdf, fields)
+    except Exception as error:
+        _log_failure("checking the page", error)
+        return [Reason.PROCESSING_ERROR]
+
+
 async def _save_invoice(source_file: str, fields: InvoiceFields | None) -> int:
     body = fields.model_dump(mode="json") if fields else None
     async with tools.connect(Caller.INTAKE) as client:
@@ -98,9 +115,9 @@ async def _match(claude: Claude, invoice_id: int, fields: InvoiceFields) -> Prop
         return None
 
 
-async def _decide(invoice_id: int, ready: bool) -> Decision:
-    """Ask the gate to pay or escalate. Without a proposal there is nothing to ask."""
-    if ready:
+async def _decide(invoice_id: int, problems: list[Reason]) -> Decision:
+    """Ask the gate to pay or escalate. If there are problems already, only escalate."""
+    if not problems:
         try:
             async with tools.connect(Caller.GATE) as client:
                 return _decision(
@@ -108,13 +125,12 @@ async def _decide(invoice_id: int, ready: bool) -> Decision:
                 )
         except Exception as error:
             _log_failure("paying", error)
+            problems = [Reason.PROCESSING_ERROR]
     # If the payment did go through and only its answer was lost, this returns that payment.
     async with tools.connect(Caller.GATE) as client:
         return _decision(
             await tools.call(
-                client,
-                "escalate_invoice",
-                {"invoice_id": invoice_id, "reasons": [Reason.PROCESSING_ERROR]},
+                client, "escalate_invoice", {"invoice_id": invoice_id, "reasons": problems}
             )
         )
 

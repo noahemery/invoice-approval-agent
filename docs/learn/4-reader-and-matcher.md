@@ -6,10 +6,11 @@ The reader sends the PDF to Claude and gets fixed fields back. The matcher lets 
 
 ## Follow one example
 
-1. Start at `process_invoice()` in `pipeline.py`. It calls four steps: read, save, match, decide.
+1. Start at `process_invoice()` in `pipeline.py`. It calls five steps: read, check the page, save, match, decide.
 2. `read_invoice()` in `reader.py` sends the PDF with no tools. The reply has to fit `ReaderReply`, and then `InvoiceFields`.
-3. `match_invoice()` in `matcher.py` is the agent loop. Claude asks for a lookup, our code runs it on the MCP server, and the result goes back. This repeats until Claude answers with a `Proposal`, up to 10 turns.
-4. `_decide()` calls `execute_payment` with the gate's token. It sends only the invoice id, because the server loads the facts itself.
+3. `check_page()` compares those fields with the PDF's own text, without a model. If they disagree, the invoice goes to a person and the matcher never runs.
+4. `match_invoice()` in `matcher.py` is the agent loop. Claude asks for a lookup, our code runs it on the MCP server, and the result goes back. This repeats until Claude answers with a `Proposal`, up to 10 turns.
+5. `_decide()` calls `execute_payment` with the gate's token. It sends only the invoice id, because the server loads the facts itself.
 
 `test_an_invoice_goes_from_pdf_to_payment` in `tests/test_pipeline.py` runs this whole path with made-up Claude replies.
 
