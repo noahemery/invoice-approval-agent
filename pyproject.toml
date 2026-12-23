@@ -13,7 +13,14 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["mypy>=1.18", "pytest>=8.4", "ruff>=0.14"]
+dev = [
+    "mypy>=1.18",
+    "pypdfium2>=5.16.0",
+    "pytest>=8.4",
+    "reportlab>=5.2.0",
+    "ruff>=0.14",
+    "types-reportlab>=5.1.3.20261221",
+]
 
 [project.scripts]
 invoice-agent = "invoice_agent.cli:main"
@@ -39,7 +46,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.mypy]
 strict = true
-packages = ["invoice_agent", "evals"]
+packages = ["invoice_agent", "evals", "generator"]
 
 [[tool.mypy.overrides]]
 module = "pypdfium2"  # ships without type information
