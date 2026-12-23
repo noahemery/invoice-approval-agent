@@ -100,6 +100,12 @@ CREATE TABLE IF NOT EXISTS audit_log (
     result      jsonb
 );
 
+-- How many invoices the public page has processed each day (UTC).
+CREATE TABLE IF NOT EXISTS daily_uploads (
+    day   date PRIMARY KEY,
+    used  integer NOT NULL CHECK (used > 0)
+);
+
 -- First lock: this trigger stops edits by anyone, including the table owner.
 CREATE OR REPLACE FUNCTION refuse_audit_change() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -118,3 +124,4 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO invoice_app;
 GRANT INSERT ON invoices, proposals, payments, payment_lines, escalations TO invoice_app;
 -- Not "at" or "id", so an entry can't be backdated.
 GRANT INSERT (caller, tool, allowed, invoice_id, arguments, result) ON audit_log TO invoice_app;
+GRANT INSERT, UPDATE (used) ON daily_uploads TO invoice_app;

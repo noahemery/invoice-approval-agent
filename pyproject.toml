@@ -10,10 +10,14 @@ dependencies = [
     "psycopg[binary]>=3.2,<4",
     "pydantic>=2.12,<3",
     "pypdfium2>=5,<6",
+    "starlette>=1.11,<2",
+    "uvicorn>=0.58,<1",
 ]
 
 [dependency-groups]
+aws = ["boto3>=1.45,<2"]
 dev = [
+    "cfn-lint>=1.64",
     "mypy>=1.18",
     "pytest>=8.4",
     "reportlab>=5.2.0",
