@@ -10,7 +10,12 @@ It is a separate project from the agent because its packages take up about 6 GB.
 
 You need an NVIDIA GPU and [uv](https://docs.astral.sh/uv/). The first run downloads the model from Hugging Face.
 
-1. Put the training set in `data/train/`, as `cases.jsonl` plus `pdfs/`. Its vendors must not appear in the set you test on.
+1. From the repository's main folder, generate the training set. It goes into `data/train/`, and none of its vendors appear in the test sets.
+
+   ```sh
+   uv run python -m generator train --count 5000 --seed 1
+   ```
+
 2. Do a short trial first. It shows whether the GPU has enough memory, and `seconds_this_session` in `runs/trial/run.json` shows how long the full run would take.
 
    ```sh
@@ -42,7 +47,7 @@ You need an NVIDIA GPU and [uv](https://docs.astral.sh/uv/). The first run downl
        runs/opus.jsonl runs/haiku.jsonl runs/untrained.jsonl runs/first.jsonl
    ```
 
-Make changes using `data/practice`, and run `data/heldout` only for the final number.
+Make changes using `data/practice`, and run `data/heldout` only for the final number. Practice scores will look a little better than they should, because that set shares its products and layouts with the training set.
 
 ## What the comparison counts
 
