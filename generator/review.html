@@ -1,1 +1,187 @@
-<script>const DATA = /*DATA*/null;</script>
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Invoice answer check</title>
+<meta name="claude:search" content="A page for checking test invoices by hand. It shows one made-up invoice at a time beside the company's records. The reader picks pay or escalate, then sees the stored answer and can flag it. Also called an answer key review or labeling sheet.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#eceff4);--soft:light-dark(#eef2f6,#1b212a);--line:light-dark(#cfd6de,#364050);--mute:light-dark(#515b68,#a3adba);--blue:light-dark(#0b4f8a,#8cc4f5);--red:light-dark(#b0101f,#ff8f96);--on:light-dark(#fff,#0f1217)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,sans-serif;overflow-x:clip}
+header,main{max-width:1500px;margin:auto;padding:16px}
+header{display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;justify-content:space-between}
+h1{font-size:24px;line-height:1.1;margin:0}h2{font-size:18px;margin:24px 0 6px}h3{font-size:15px;margin:14px 0 2px}
+p{margin:6px 0}.mute{color:var(--mute);font-size:14px}
+button,select,textarea{font:inherit;color:inherit;background:var(--bg);border:1px solid var(--line);border-radius:6px;min-height:44px;padding:8px 14px}
+button{cursor:pointer}button.main{background:var(--blue);border-color:var(--blue);color:var(--on);font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.cols{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:28px;align-items:start}
+img{width:100%;max-width:850px;background:#fff;border:1px solid var(--line);display:block}
+.scroll{overflow-x:auto}img{cursor:zoom-in}img.big{width:1100px;max-width:none;cursor:zoom-out}#jump{max-width:170px}
+img.narrow:not(.big){max-width:420px;margin:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:5px 8px 5px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--mute);font-weight:500}
+td.n,th.n{text-align:right}
+.box{background:var(--soft);border-radius:8px;padding:14px 16px;margin:18px 0}
+.pay{color:var(--blue)}.escalate{color:var(--red)}
+progress{width:100%;height:8px;accent-color:var(--blue)}
+textarea{width:100%;min-height:80px}
+details{margin:10px 0}summary{cursor:pointer;min-height:32px}
+[hidden]{display:none!important}
+@media(max-width:860px){.cols{grid-template-columns:minmax(0,1fr)}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Is each stored answer right?</h1><p class="mute">Made-up test invoices. No real companies, accounts or payments.</p></div>
+  <div class="row"><button id="prev">Previous</button><select id="jump" aria-label="Go to invoice"></select><button id="next">Next</button></div>
+  <progress id="bar" aria-label="Checked so far"></progress>
+</header>
+<main>
+  <details id="rules"><summary>When should an invoice be paid?</summary>
+    <p>Pay only if all of these are true. Otherwise a person should look at it.</p>
+    <ul>
+      <li>The vendor is on file and approved, and the bank account matches exactly.</li>
+      <li>The order exists, is open and belongs to that vendor. If the invoice prints an order number, it is the right one.</li>
+      <li>Every line is on the order. The wording may differ, but the product may not.</li>
+      <li>The quantity, plus what was already paid for, is no more than was ordered and no more than arrived.</li>
+      <li>Each unit price is within 1% of the order.</li>
+      <li>All sums are right, amounts are in US dollars, and tax plus shipping is at most 15% of the subtotal.</li>
+      <li>The same invoice number hasn't been paid to this vendor before.</li>
+      <li>The total is at most $2,500, counting payments on the same order in the last 30 days.</li>
+    </ul>
+  </details>
+  <div class="cols" id="work">
+    <section class="scroll"><img id="picture" alt=""><p class="mute">Tap the invoice to make it bigger.</p></section>
+    <section>
+      <div class="box" id="ask">
+        <p><strong id="title"></strong></p>
+        <div class="row" id="choices"><button id="pay">Pay</button><button id="escalate">Send to a person</button></div>
+        <p class="mute" id="hint">Pick your own answer first. The stored one appears after that. Keys: P, E, and the arrows.</p>
+        <div id="answer" hidden>
+          <p>Stored answer: <strong id="stored"></strong><span id="same"></span></p>
+          <p id="why"></p><p class="mute" id="reasons"></p>
+          <div class="row"><button id="ok" class="main">Answer is right, next</button><button id="wrong">Something is wrong</button></div>
+          <div id="noteBox" hidden><label for="note">What's wrong?</label><textarea id="note"></textarea></div>
+        </div>
+      </div>
+      <div id="records"></div>
+    </section>
+  </div>
+  <div class="box" id="summary">
+    <p id="count"></p>
+    <div class="row"><button id="copy">Copy results</button><span id="copied" role="status"></span></div>
+    <textarea id="results" readonly aria-label="Results as text"></textarea>
+  </div>
+</main>
+<script>
+{
+const DATA = /*DATA*/null;
+const $ = id => document.getElementById(id);
+const key = 'invoice-check-' + DATA.set;
+const word = {pay: 'Pay', escalate: 'Send to a person'};
+let marks = {}, at = 0;
+// Saved per invoice, and only while the stored answer is still the same.
+const print = c => [c.outcome, c.why, c.image.length].join('|');
+const start = saved => {
+  try { marks = saved?.marks || JSON.parse(localStorage.getItem(key)) || {}; } catch { marks = {}; }
+  for (const c of DATA.cases) if (marks[c.id] && marks[c.id].print !== print(c)) delete marks[c.id];
+  const open = DATA.cases.findIndex(c => !marks[c.id]?.verdict);
+  at = saved?.at ?? Math.max(open, 0);
+  show();
+};
+const save = () => { try { localStorage.setItem(key, JSON.stringify(marks)); } catch {} };
+const mark = change => { const c = DATA.cases[at]; marks[c.id] = {...marks[c.id], print: print(c), ...change}; save(); };
+
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text !== undefined) e.textContent = text; if (cls) e.className = cls; return e; };
+const num = v => String(+v);
+const usd = v => { const n = +v, d = Math.round(n * 1e4) % 100 ? 4 : 2; return '$' + n.toLocaleString('en-US', {minimumFractionDigits: d, maximumFractionDigits: d}); };
+const table = (heads, rows) => {
+  const t = el('table'), h = t.createTHead().insertRow(), b = t.createTBody();
+  heads.forEach(([name, right]) => h.append(el('th', name, right && 'n')));
+  rows.forEach(r => { const tr = b.insertRow(); r.forEach((v, i) => tr.append(el('td', v, heads[i][1] && 'n'))); });
+  return t;
+};
+
+function orderView(c, o) {
+  const box = el('div'), vendor = c.vendors.find(v => v.id === o.vendor_id);
+  box.append(el('h3', `${o.po_number}, ${o.status}, ${vendor.name}`));
+  const past = c.past.filter(p => p.po_number === o.po_number);
+  const total = (list, line) => num(list.reduce((s, x) => s + line(x), 0));
+  box.append(table([['Item'], ['Ordered', 1], ['Arrived', 1], ['Paid for', 1], ['Price', 1]], o.lines.map(l => [
+    l.description, num(l.quantity),
+    total(c.receipts.filter(r => r.po_number === o.po_number && r.po_line_no === l.line_no), r => +r.quantity),
+    total(past, p => +(p.billed[l.line_no] || 0)), usd(l.unit_price)])));
+  past.forEach(p => box.append(el('p', `Already paid on this order: invoice ${p.invoice_number}, ${usd(p.amount)}, ${p.paid_days_ago} days ago`)));
+  return box;
+}
+
+function show() {
+  const c = DATA.cases[at], m = marks[c.id] || {};
+  $('picture').classList.remove('big'); $('picture').src = c.image; $('picture').alt = 'Invoice ' + c.id;
+  $('picture').onload = () => $('picture').classList.toggle('narrow', $('picture').naturalWidth < 800);
+  $('title').textContent = `${c.id}: what should happen to this invoice?`;
+  $('jump').value = at; $('prev').disabled = at === 0; $('next').disabled = at === DATA.cases.length - 1;
+  for (const k of ['pay', 'escalate']) { $(k).classList.toggle('main', m.mine === k); $(k).setAttribute('aria-pressed', m.mine === k); }
+  $('hint').hidden = !!m.mine; $('answer').hidden = !m.mine;
+  $('stored').textContent = word[c.outcome]; $('stored').className = c.outcome;
+  $('same').textContent = m.mine === c.outcome ? ', same as yours' : ', different from yours';
+  $('why').textContent = c.why;
+  $('reasons').textContent = (c.reasons.length ? 'Reasons: ' + c.reasons.join(', ').replaceAll('_', ' ') + '. ' : '') +
+    (c.tags.includes('stand-in') ? 'This one waits for a hand-made invoice.' : '');
+  $('noteBox').hidden = m.verdict !== 'wrong'; $('note').value = m.note || '';
+
+  const box = $('records'); box.replaceChildren(el('h2', 'What the company has on file'));
+  const cited = c.orders.filter(o => o.po_number === c.printed_order), rest = c.orders.filter(o => !cited.includes(o));
+  if (cited.length) cited.forEach(o => box.append(orderView(c, o)));
+  else box.append(el('p', c.printed_order ? `No order is numbered ${c.printed_order}.` : 'The invoice prints no order number.'));
+  if (rest.length) {
+    const d = el('details'); d.open = !cited.length;
+    d.append(el('summary', `Other orders (${rest.length})`), ...rest.map(o => orderView(c, o))); box.append(d);
+  }
+  const d = el('div');
+  d.append(el('h3', 'Vendors'), table([['Name'], ['Bank account'], ['Approved']], c.vendors.map(v => [v.name, v.bank_account, v.approved ? 'Yes' : 'No'])));
+  box.append(d); tally();
+}
+
+function tally() {
+  const done = DATA.cases.filter(c => marks[c.id]?.verdict), wrong = done.filter(c => marks[c.id].verdict === 'wrong');
+  const differ = done.filter(c => marks[c.id].mine !== c.outcome);
+  $('bar').max = DATA.cases.length; $('bar').value = done.length;
+  $('count').textContent = `${done.length} of ${DATA.cases.length} checked, ${wrong.length} flagged.`;
+  [...$('jump').options].forEach((o, i) => { const v = marks[DATA.cases[i].id]?.verdict; o.textContent = DATA.cases[i].id + (v ? v === 'wrong' ? ' (flagged)' : ' (checked)' : ''); });
+  $('results').value = [`${DATA.set}: ${done.length} of ${DATA.cases.length} checked, ${wrong.length} flagged, ${differ.length} where my first answer differed.`,
+    ...wrong.map(c => `${c.id}: flagged. ${marks[c.id].note || 'No note.'}`),
+    ...differ.filter(c => !wrong.includes(c)).map(c => `${c.id}: I first said ${marks[c.id].mine}, then agreed with ${c.outcome}.`)].join('\n');
+}
+const go = n => { at = Math.min(Math.max(n, 0), DATA.cases.length - 1); show(); scrollTo(0, 0); };
+// The first pick is kept, because changing it after seeing the answer would hide a disagreement.
+const pick = k => { if (!marks[DATA.cases[at].id]?.mine) { mark({mine: k}); show(); } };
+
+DATA.cases.forEach((c, i) => $('jump').append(new Option(c.id, i)));
+$('jump').onchange = e => go(+e.target.value);
+$('prev').onclick = () => go(at - 1); $('next').onclick = () => go(at + 1);
+$('pay').onclick = () => pick('pay'); $('escalate').onclick = () => pick('escalate');
+$('ok').onclick = () => { mark({verdict: 'right'}); at < DATA.cases.length - 1 ? go(at + 1) : show(); };
+$('wrong').onclick = () => { mark({verdict: 'wrong'}); show(); $('note').focus(); };
+$('note').oninput = e => { mark({note: e.target.value}); tally(); };
+$('picture').onclick = () => $('picture').classList.toggle('big');
+$('copy').onclick = async () => {
+  try { await navigator.clipboard.writeText($('results').value); $('copied').textContent = 'Copied'; }
+  catch { $('results').select(); $('copied').textContent = 'Select the text below and copy it'; }
+};
+addEventListener('keydown', e => {
+  if (/TEXTAREA|SELECT|INPUT/.test(e.target.tagName) || e.metaKey || e.ctrlKey || e.altKey) return;
+  const act = {p: () => pick('pay'), e: () => pick('escalate'), ArrowLeft: () => go(at - 1), ArrowRight: () => go(at + 1)}[e.key];
+  if (act) { e.preventDefault(); act(); }
+});
+const hot = window.claude?.hot;
+hot?.snapshot(() => ({marks, at}));
+hot?.ready ? hot.ready(start) : start(hot?.data);
+}
+</script>
+</body>
+</html>

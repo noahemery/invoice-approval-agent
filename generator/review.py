@@ -57,5 +57,5 @@ def _picture(pdf: Path) -> str:
         whole.paste(each, (0, top))
         top += each.height
     file = io.BytesIO()
-    whole.save(file, "WEBP", quality=60)
+    whole.save(file, "WEBP", quality=60, method=1)  # the fastest setting
     return "data:image/webp;base64," + base64.b64encode(file.getvalue()).decode()

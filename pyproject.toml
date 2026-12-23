@@ -15,7 +15,6 @@ dependencies = [
 [dependency-groups]
 dev = [
     "mypy>=1.18",
-    "pypdfium2>=5.16.0",
     "pytest>=8.4",
     "reportlab>=5.2.0",
     "ruff>=0.14",
