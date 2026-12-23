@@ -5,8 +5,9 @@ from pathlib import Path
 
 from invoice_agent.access import Caller
 
-# One place to change the model, so tests can compare models fairly.
-MODEL = os.environ.get("INVOICE_AGENT_MODEL", "claude-opus-5-6")
+# One place to change the model. The cheapest one is the default while building. Opus 5.6 is for
+# the final comparison, because it costs about 40 times as much.
+MODEL = os.environ.get("INVOICE_AGENT_MODEL", "claude-haiku-5-5")
 
 
 def admin_database_url() -> str:

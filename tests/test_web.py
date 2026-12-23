@@ -1,3 +1,5 @@
+import asyncio
+import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
@@ -150,6 +152,20 @@ def test_a_crash_shows_no_details(client: TestClient, monkeypatch: pytest.Monkey
     reply = client.post("/invoices", content=PDF, headers=HEADERS)
     assert reply.status_code == 500
     assert "secret detail" not in reply.text
+
+
+def test_a_stuck_invoice_gets_an_answer(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def never_finish(pdf: bytes, source_file: str) -> PipelineResult:
+        await asyncio.sleep(5)
+        raise AssertionError("the time limit didn't stop it")
+
+    monkeypatch.setattr(web, "PIPELINE_SECONDS", 0.05)
+    monkeypatch.setattr(web, "process_invoice", never_finish)
+    started = time.monotonic()
+    assert client.post("/invoices", content=PDF, headers=HEADERS).status_code == 500
+    assert time.monotonic() - started < 3
 
 
 def test_every_reason_has_words_for_visitors() -> None:

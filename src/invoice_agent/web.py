@@ -46,6 +46,8 @@ REASON_TEXT: dict[Reason, str] = {
     Reason.TOTALS_DO_NOT_ADD_UP: "The totals don't add up.",
     Reason.DUPLICATE_INVOICE: "This invoice was already paid.",
     Reason.OVER_LIMIT: "It goes over the limit for automatic payment.",
+    Reason.HIDDEN_TEXT: "The PDF holds text a person wouldn't see.",
+    Reason.READING_MISMATCH: "What the reader returned doesn't match the page.",
     Reason.MATCHER_CONCERN: "The matcher raised a concern.",
     Reason.PROCESSING_ERROR: "The agent couldn't finish processing it.",
     Reason.RULES_NOT_WRITTEN: "The payment rules aren't written yet, so everything escalates.",
