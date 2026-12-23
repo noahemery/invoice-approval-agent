@@ -68,6 +68,7 @@ STEPS = ModelSteps(
     left_out=[],
     matched_wrong=[],
     unmatched=[],
+    needless_concerns=[],
     page_check_flags=[],
 )
 GOOD = make_case("good")
@@ -496,6 +497,17 @@ def test_each_wrong_field_is_named() -> None:
         steps = score_steps([GOOD], [answer(Reason.RULES_NOT_WRITTEN, fields=read)])
         assert [m.fields for m in steps.misread] == ([] if expected is None else [expected])
         assert steps.read_exactly.count == (expected is None)
+
+
+def test_a_concern_is_needless_only_on_an_invoice_that_should_be_paid() -> None:
+    for case, needless in [(GOOD, ["good"]), (BAD, [])]:
+        quiet = matched(case, (0, 1))
+        assert quiet.result.proposal
+        proposal = quiet.result.proposal.model_copy(update={"concerns": ["Shipping isn't ordered"]})
+        worried = quiet.result.model_copy(update={"proposal": proposal})
+        result = quiet.model_copy(update={"result": worried})
+        assert score_steps([case], [quiet]).needless_concerns == []
+        assert score_steps([case], [result]).needless_concerns == needless
 
 
 def test_page_check_flags_count_only_honest_invoices() -> None:

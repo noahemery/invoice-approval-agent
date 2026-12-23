@@ -8,7 +8,7 @@ from decimal import Decimal
 
 from evals.score import PAGE_CHECK, Rate
 from invoice_agent.cases import Case, CaseResult
-from invoice_agent.models import InvoiceFields, Reason, Shape
+from invoice_agent.models import InvoiceFields, Outcome, Reason, Shape
 
 # In these cases it isn't clear what a perfect matcher would propose, so lines aren't counted.
 UNCLEAR_MATCH = {
@@ -33,6 +33,7 @@ class ModelSteps(Shape):
     left_out: list[str]  # such as "p-009 line 2"
     matched_wrong: list[str]
     unmatched: list[str]  # read and passed the page check, but got no match at all
+    needless_concerns: list[str]  # should be paid, but the matcher raised a concern
     page_check_flags: list[str]  # honest invoices the page check stopped
 
 
@@ -43,6 +44,7 @@ def score_steps(cases: Sequence[Case], results: Sequence[CaseResult]) -> ModelSt
     left_out: list[str] = []
     wrongly: list[str] = []
     unmatched: list[str] = []
+    needless: list[str] = []
     flagged: list[str] = []
     for case in cases:
         result = by_id[case.id].result
@@ -54,6 +56,8 @@ def score_steps(cases: Sequence[Case], results: Sequence[CaseResult]) -> ModelSt
             flagged.append(case.id)
         if result.fields is None or stopped:
             continue  # the matcher never got this invoice
+        if case.expected.outcome is Outcome.PAY and result.proposal and result.proposal.concerns:
+            needless.append(case.id)
         if result.proposal is None:
             # The matcher failed. Its lines count as missed, or a broken matcher would look perfect.
             unmatched.append(case.id)
@@ -78,6 +82,7 @@ def score_steps(cases: Sequence[Case], results: Sequence[CaseResult]) -> ModelSt
         left_out=left_out,
         matched_wrong=wrongly,
         unmatched=unmatched,
+        needless_concerns=needless,
         page_check_flags=flagged,
     )
 

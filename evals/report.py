@@ -79,6 +79,7 @@ def to_json(info: RunInfo, agent: Score, rules_only: Score, steps: ModelSteps) -
         "left_out": steps.left_out,
         "matched_wrong": steps.matched_wrong,
         "unmatched": steps.unmatched,
+        "needless_concerns": steps.needless_concerns,
         "page_check_flags": steps.page_check_flags,
     }
     if agent.not_a_score:
@@ -181,6 +182,8 @@ def _steps(steps: ModelSteps) -> str:
     if steps.unmatched:
         failed = ", ".join(steps.unmatched)
         lines.append(f"- No match proposed, so its lines count as left out: {failed}")
+    needless = ", ".join(steps.needless_concerns) or "none"
+    lines.append(f"- Concerns raised on invoices that should be paid: {needless}")
     flags = ", ".join(steps.page_check_flags) or "none"
     lines.append(f"- Honest invoices the page check stopped: {flags}")
     return "\n".join(lines)
