@@ -210,9 +210,20 @@ def test_match_points_to_an_order_line_that_does_not_exist() -> None:
     assert_escalates(facts(proposal=proposal((0, 7))), [Reason.LINE_NOT_MATCHED])
 
 
-def test_match_for_an_invoice_line_that_does_not_exist() -> None:
+@pytest.mark.parametrize("made_up", [1, 5], ids=["just past the end", "far past the end"])
+def test_match_for_an_invoice_line_that_does_not_exist(made_up: int) -> None:
     """The real line is matched too, but a matcher that invents lines isn't trusted."""
-    assert_escalates(facts(proposal=proposal((0, 1), (5, 1))), [Reason.LINE_NOT_MATCHED])
+    case = facts(proposal=proposal((0, 1), (made_up, 1)))
+    assert_escalates(case, [Reason.LINE_NOT_MATCHED])
+
+
+def test_match_listed_twice() -> None:
+    assert_escalates(facts(proposal=proposal((0, 1), (0, 1))), [Reason.LINE_NOT_MATCHED])
+
+
+def test_match_missing_does_not_hide_a_wrong_price_on_a_later_line() -> None:
+    case = facts(invoice=invoice(line(), line("10", "3.00", "30.00")), proposal=proposal((1, 1)))
+    assert_escalates(case, [Reason.LINE_NOT_MATCHED, Reason.PRICE_OVER_TOLERANCE])
 
 
 def test_match_gives_one_line_two_answers() -> None:

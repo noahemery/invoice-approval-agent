@@ -13,7 +13,7 @@ git switch claude/project-thread-p0d0kx   # the branch with the payment rules
 uv run pytest tests/test_gate.py -q
 ```
 
-You should see `57 passed`.
+You should see `60 passed`.
 
 ## 2. Read what the rules work with, 15 minutes
 
