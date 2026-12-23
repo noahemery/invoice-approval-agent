@@ -75,6 +75,19 @@ def test_a_vendor_can_be_added_after_loading_records(
     admin_conn.execute("INSERT INTO vendors (name, bank_account) VALUES ('New', '1')")
 
 
+def test_undoing_a_load_does_not_reuse_vendor_ids(database: tuple[str, str]) -> None:
+    add = "INSERT INTO vendors (name, bank_account) VALUES ('New', '1') RETURNING id"
+    with db.connect(database[0]) as conn:
+        for _ in range(3):  # more than the example's one vendor, whose id is 1
+            last = conn.execute(add).fetchone()
+        conn.commit()
+        load_records(conn, example_case().records)
+        conn.rollback()
+        new = conn.execute(add).fetchone()
+        conn.rollback()
+    assert last and new and new["id"] > last["id"]
+
+
 def test_loading_records_refuses_a_real_database(database: tuple[str, str]) -> None:
     with (
         db.connect(make_conninfo(database[0], dbname="postgres")) as conn,

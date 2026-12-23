@@ -37,7 +37,7 @@ packages = ["src/invoice_agent"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = ["."]  # so tests can import generator and evals
 markers = ["live: calls the real Claude API and costs money (run with -m live)"]
 addopts = "-m 'not live' --strict-markers"
 
