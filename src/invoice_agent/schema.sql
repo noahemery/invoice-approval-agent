@@ -120,4 +120,4 @@ GRANT SELECT ON ALL TABLES IN SCHEMA public TO invoice_app;
 GRANT INSERT ON invoices, proposals, payments, payment_lines, escalations TO invoice_app;
 -- Not "at" or "id", so an entry can't be backdated.
 GRANT INSERT (caller, tool, allowed, invoice_id, arguments, result) ON audit_log TO invoice_app;
-GRANT INSERT, UPDATE ON daily_uploads TO invoice_app;
+GRANT INSERT, UPDATE (used) ON daily_uploads TO invoice_app;
