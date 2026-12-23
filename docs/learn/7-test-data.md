@@ -7,8 +7,8 @@ It makes invoices as PDFs, together with the company records behind them and the
 ## Follow one example
 
 1. Start in `generator/build.py` at `price_jump()`. It calls `_change_price()`, which picks some products, places an order for them and records that they arrived.
-2. Then it raises one price by 1.5% to 3%, or 8% to 15%. That is the only fault, so the answer is known: escalate, with the reason `price_over_tolerance`.
-3. `_finish()` adds a few unrelated orders to look past and puts it all in a `Case`.
+2. Then it raises one price by 1.5% to 5%. That is the only fault, so the answer is known: escalate, with the reason `price_over_tolerance`.
+3. `_finish()` adds other orders to look past, some for the same things, and puts it all in a `Case`. `_extras()` adds what real invoices print around the facts: ship-to address, sales order number, due date, item codes.
 4. `draw_pdf()` in `generator/drawing.py` draws the invoice in that vendor's layout.
 5. `write_set()` in `generator/files.py` saves everything in `data/practice/`. `why.json` holds one sentence per answer.
 
@@ -18,7 +18,26 @@ It makes invoices as PDFs, together with the company records behind them and the
 - **The held-out set has its own vendors, products and layouts.** Otherwise a good score could mean the agent had only learned the practice invoices.
 - **Half should be paid.** An agent that always escalates scores 50%, so it can't look good.
 
-The weak spot is that a program made these invoices, so they are tidier than real ones. The hand-made invoices are there for that.
+## How it compares with real invoices
+
+I looked at 13 sample invoices from the open-source [invoice2data](https://github.com/invoice-x/invoice2data) project, a sample of scanned business papers from [RVL-CDIP](https://huggingface.co/datasets/chainyo/rvl-cdip-invoice), and the [DocILE paper](https://arxiv.org/abs/2302.05658), which describes 6,680 labelled business documents. Nothing was copied from them. All names, products and layouts here are made up.
+
+| On real invoices | In the first version | Now |
+|---|---|---|
+| Order, customer and delivery numbers sit next to the invoice number | Only the invoice and order number | 3 to 6 others, some close to the invoice number |
+| Several dates | One | Invoice, due, order and ship dates |
+| Long tables that run onto another page | 1 to 5 lines, one page | 1 to 17 lines, some on two pages |
+| Sizes and colors of one product, often at one price | Every price was different, so the price gave the match away | Several on one order, some at the same price |
+| Orders list more than one invoice bills | Order and invoice always had the same lines | Usually more on the order |
+| One product on two lines, single pieces against boxes, item codes only | None | One or two invoices of each |
+| Small mistakes | Totals off by up to $90, half or double the quantity | One box too many, two digits swapped |
+
+What still isn't like real life:
+
+- **No scans or photos.** The agent sends those to a person by design, so they would only add easy points.
+- **No discounts, credits or earlier balances.** The reader hands those to a person too.
+- **Half need a person.** [One industry report](https://www.tellius.com/resources/blog/blocked-invoices-three-way-match-linkage) puts the average near 18%. Half is on purpose, so that always escalating scores 50%.
+- **How often each problem appears is my choice.** I found no public numbers for it.
 
 ## Check the 60 answers
 
@@ -50,7 +69,7 @@ Each invoice starts out correct and gets one known fault, so the answer is decid
 
 <details><summary>Isn't made-up data too easy?</summary>
 
-It can be, and a score on it doesn't promise the same score on real invoices. I made it harder with abbreviated product names, lookalike products, missing order numbers, partial deliveries and layouts the agent never saw while I was building it. The hand-made invoices test what my generator didn't think of.
+The first version was. Simple code that paired lines by price got 49 of the 50 practice invoices right, so the set couldn't show what the AI adds. I compared it with real invoices and rebuilt it: similar products at one price, extra reference numbers and dates, longer orders and one-box mistakes. A score on it still doesn't promise the same score on real invoices. The hand-made ones test what my generator didn't think of.
 </details>
 
 <details><summary>What stops you from tuning to the held-out set?</summary>
