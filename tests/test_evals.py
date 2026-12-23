@@ -444,6 +444,14 @@ def test_the_right_lines_on_the_wrong_order_are_wrong() -> None:
     assert (steps.lines_matched.count, len(steps.matched_wrong)) == (0, 2)
 
 
+def test_the_report_names_wrong_matches_apart_from_lines_left_out() -> None:
+    result = score([GOOD], [make_attempt(GOOD, Reason.RULES_NOT_WRITTEN)])
+    case = two_line_case()
+    page = to_markdown(INFO, result, result, score_steps([case], [matched(case, (1, 2))]))
+    assert "could lead to a bad payment: good line 2\n" in page
+    assert "sends the invoice to a person: good line 1\n" in page
+
+
 def test_a_failed_matcher_misses_every_line() -> None:
     case = two_line_case()
     failed = answer(Reason.PROCESSING_ERROR, fields=case.truth)
