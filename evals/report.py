@@ -77,6 +77,7 @@ def to_json(info: RunInfo, agent: Score, rules_only: Score, steps: ModelSteps) -
         "misread": [m.model_dump(mode="json") for m in steps.misread],
         "lines_matched": _rate(steps.lines_matched),
         "mismatched": steps.mismatched,
+        "unmatched": steps.unmatched,
         "page_check_flags": steps.page_check_flags,
     }
     if agent.not_a_score:
@@ -174,6 +175,9 @@ def _steps(steps: ModelSteps) -> str:
         lines.append(f"- {miss.case_id} read wrong: {', '.join(miss.fields) or 'not read at all'}")
     if steps.mismatched:
         lines.append(f"- Matched wrong: {', '.join(steps.mismatched)}")
+    if steps.unmatched:
+        failed = ", ".join(steps.unmatched)
+        lines.append(f"- No match proposed, so every line counts as missed: {failed}")
     flags = ", ".join(steps.page_check_flags) or "none"
     lines.append(f"- Honest invoices the page check stopped: {flags}")
     return "\n".join(lines)

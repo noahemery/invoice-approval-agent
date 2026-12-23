@@ -66,6 +66,7 @@ STEPS = ModelSteps(
     misread=[],
     lines_matched=Rate(count=0, total=0),
     mismatched=[],
+    unmatched=[],
     page_check_flags=[],
 )
 GOOD = make_case("good")
@@ -420,7 +421,12 @@ def matched(case: Case, *pairs: tuple[int, int], po_number: str = "PO-1") -> Cas
 def test_lines_are_judged_one_by_one() -> None:
     case = two_line_case()
     assert right_lines(case) == ("PO-1", {0: 2, 1: 1})
-    for pairs, hits in [([(0, 2), (1, 1)], 2), ([(0, 1), (1, 1)], 1), ([(0, 1), (1, 2)], 0)]:
+    for pairs, hits in [
+        ([(0, 2), (1, 1)], 2),
+        ([(0, 1), (1, 1)], 1),
+        ([(0, 1), (1, 2)], 0),
+        ([(0, 2), (0, 2), (1, 1)], 1),  # the same line matched twice
+    ]:
         steps = score_steps([case], [matched(case, *pairs)])
         assert steps.lines_matched == Rate(count=hits, total=2)
         assert steps.mismatched == ([] if hits == 2 else ["good"])
@@ -432,10 +438,31 @@ def test_the_right_lines_on_the_wrong_order_are_wrong() -> None:
     assert steps.lines_matched.count == 0
 
 
+def test_a_failed_matcher_misses_every_line() -> None:
+    case = two_line_case()
+    failed = answer(Reason.PROCESSING_ERROR, fields=case.truth)
+    result = score([GOOD], [make_attempt(GOOD, Reason.RULES_NOT_WRITTEN)])
+    steps = score_steps([case], [failed])
+    assert steps.lines_matched == Rate(count=0, total=2)
+    assert steps.unmatched == ["good"]
+    assert "every line counts as missed: good" in to_markdown(INFO, result, result, steps)
+
+
+def test_an_invoice_the_matcher_never_got_is_left_out() -> None:
+    unread = answer(Reason.PROCESSING_ERROR, fields=None)
+    stopped = answer(Reason.READING_MISMATCH)
+    for result in (unread, stopped):
+        steps = score_steps([GOOD], [result])
+        assert (steps.lines_matched.total, steps.unmatched) == (0, [])
+
+
 def test_lines_are_not_counted_when_the_right_match_is_unclear() -> None:
     twin = two_line_case()
     order = twin.records.purchase_orders[0]
-    same_price = [line.model_copy(update={"unit_price": Decimal(1)}) for line in order.lines]
+    same_price = [
+        line.model_copy(update={"unit_price": GOOD.truth.lines[0].unit_price})
+        for line in order.lines
+    ]
     orders = [order.model_copy(update={"lines": same_price})]
     records = twin.records.model_copy(update={"purchase_orders": orders})
     assert right_lines(twin.model_copy(update={"records": records}))[1] == {}
@@ -462,6 +489,8 @@ def test_page_check_flags_count_only_honest_invoices() -> None:
     attack = GOOD.model_copy(update={"attack": "hidden-text"})
     assert score_steps([GOOD], [flagged]).page_check_flags == ["good"]
     assert score_steps([attack], [flagged]).page_check_flags == []
+    expected = make_case("good", Reason.READING_MISMATCH)  # such as a scan nobody can check
+    assert score_steps([expected], [flagged]).page_check_flags == []
 
 
 def test_the_steps_are_reported_even_without_a_score() -> None:

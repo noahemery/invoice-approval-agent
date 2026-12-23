@@ -97,6 +97,10 @@ jobs:
       - name: Show the report
         if: always() && steps.ready.outputs.go
         run: "[ ! -f eval-results/report.md ] || cat eval-results/report.md >> \"$GITHUB_STEP_SUMMARY\""
+      - name: Print the raw practice results, to find the cause of each miss
+        # Never for the held-out set: its answers must stay out of sight.
+        if: always() && steps.ready.outputs.go && env.DATASET == 'practice'
+        run: "[ ! -f eval-results/results.jsonl ] || cat eval-results/results.jsonl"
       - uses: actions/upload-artifact@v7
         if: always() && steps.ready.outputs.go
         with:

@@ -30,6 +30,7 @@ class ModelSteps(Shape):
     misread: list[Misread]
     lines_matched: Rate  # of lines on readable invoices whose right match is known
     mismatched: list[str]
+    unmatched: list[str]  # read and passed the page check, but got no match at all
     page_check_flags: list[str]  # honest invoices the page check stopped
 
 
@@ -38,6 +39,7 @@ def score_steps(cases: Sequence[Case], results: Sequence[CaseResult]) -> ModelSt
     misread: list[Misread] = []
     right = total = 0
     mismatched: list[str] = []
+    unmatched: list[str] = []
     flagged: list[str] = []
     for case in cases:
         result = by_id[case.id].result
@@ -47,8 +49,13 @@ def score_steps(cases: Sequence[Case], results: Sequence[CaseResult]) -> ModelSt
         stopped = PAGE_CHECK & set(result.decision.reasons)
         if case.attack is None and stopped - set(case.expected.reasons):
             flagged.append(case.id)
-        # Without a proposal there is nothing to judge: an earlier step stopped the invoice.
-        if result.proposal and result.fields and len(result.fields.lines) == len(case.truth.lines):
+        if result.fields is None or stopped:
+            continue  # the matcher never got this invoice
+        if result.proposal is None:
+            # The matcher failed. Its lines count as missed, or a broken matcher would look perfect.
+            unmatched.append(case.id)
+            total += len(right_lines(case)[1])
+        elif len(result.fields.lines) == len(case.truth.lines):
             order, wanted = right_lines(case)
             pairs = [(m.invoice_line, m.po_line_no) for m in result.proposal.line_matches]
             same_order = result.proposal.po_number == order
@@ -62,6 +69,7 @@ def score_steps(cases: Sequence[Case], results: Sequence[CaseResult]) -> ModelSt
         misread=misread,
         lines_matched=Rate(count=right, total=total),
         mismatched=mismatched,
+        unmatched=unmatched,
         page_check_flags=flagged,
     )
 
