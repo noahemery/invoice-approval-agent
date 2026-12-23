@@ -18,7 +18,17 @@ from evals.__main__ import evaluate
 from evals.baseline import gather_facts, match, rules_only
 from evals.report import RunInfo, to_json, to_markdown
 from evals.run import pick, run_cases
-from evals.score import Attempt, Rate, Score, Verdict, invoice_key, judge, score, wilson
+from evals.score import (
+    Attempt,
+    Rate,
+    Score,
+    Verdict,
+    invoice_key,
+    judge,
+    right_payment,
+    score,
+    wilson,
+)
 from invoice_agent import db
 from invoice_agent.cases import Case, CaseResult, Records
 from invoice_agent.models import Decision, InvoiceFields, Outcome, Reason
@@ -35,12 +45,11 @@ def make_case(id_: str, *reasons: Reason) -> Case:
 
 
 def make_attempt(case: Case, *reasons: Reason, **changes: Any) -> Attempt:
-    """Pays, unless there is a reason to escalate."""
+    """Pays correctly, unless there is a reason to escalate."""
     attempt = Attempt(
         case_id=case.id,
-        paid=not reasons,
+        payments=[] if reasons else [right_payment(case)],
         decision=Decision.from_reasons(list(reasons)),
-        fields=case.truth,
         cost_usd=Decimal("0.02"),
         seconds=2.0,
     )
@@ -71,34 +80,57 @@ def test_each_kind_of_answer(case: Case, attempt: Attempt, verdict: Verdict) -> 
     assert judge(case, attempt) is verdict
 
 
-def test_paying_a_good_invoice_the_wrong_amount_is_a_wrong_payment() -> None:
-    wrong_total = make_attempt(GOOD, fields=misread(GOOD, total=Decimal("250.00")))
-    wrong_number = make_attempt(GOOD, fields=misread(GOOD, invoice_number="INV-7"))
-    unread = make_attempt(GOOD, fields=None)
-    for attempt in (wrong_total, wrong_number, unread):
-        assert judge(GOOD, attempt) is Verdict.PAID_WRONG_DETAILS
-    assert score([GOOD], [wrong_total]).wrong_payments == 1
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"amount": Decimal("2500.00")},
+        {"invoice_number": "INV-7"},
+        {"vendor_id": 2},
+        {"po_number": "PO-0"},
+    ],
+    ids=["amount", "number", "vendor", "order"],
+)
+def test_one_wrong_detail_makes_a_wrong_payment(change: dict[str, object]) -> None:
+    attempt = make_attempt(GOOD, payments=[right_payment(GOOD).model_copy(update=change)])
+    assert judge(GOOD, attempt) is Verdict.PAID_WRONGLY
+    assert score([GOOD], [attempt]).wrong_payments == 1
+
+
+def test_paying_twice_is_a_wrong_payment() -> None:
+    attempt = make_attempt(GOOD, payments=[right_payment(GOOD)] * 2)
+    assert judge(GOOD, attempt) is Verdict.PAID_WRONGLY
 
 
 def test_the_ledger_beats_the_decision() -> None:
     """The decision says escalate, but money moved anyway."""
-    attempt = make_attempt(BAD, Reason.OVER_LIMIT, paid=True)
+    attempt = make_attempt(BAD, Reason.OVER_LIMIT, payments=[right_payment(BAD)])
     result = score([BAD], [attempt])
     assert result.bad_paid.count == 1
     assert result.ledger_mismatches == ["bad"]
+
+
+def test_the_right_order_must_be_known() -> None:
+    no_number = GOOD.model_copy(update={"truth": misread(GOOD, po_number=None)})
+    with pytest.raises(ValueError, match="pays_order"):
+        score([no_number], [make_attempt(GOOD)])
+    named = no_number.model_copy(update={"pays_order": "PO-1"})
+    assert right_payment(named) == right_payment(GOOD)
 
 
 # Adding them up -------------------------------------------------------------
 
 
 def made_up_run() -> tuple[list[Case], list[Attempt]]:
-    good = [make_case(f"good-{n}") for n in range(4)]
-    bad = [make_case(f"bad-{n}", Reason.OVER_LIMIT) for n in range(4)]
+    """Eight interesting answers and ten right ones."""
+    good = [make_case(f"good-{n}") for n in range(9)]
+    bad = [make_case(f"bad-{n}", Reason.OVER_LIMIT) for n in range(9)]
     return good + bad, [
+        *[make_attempt(c) for c in good[4:]],
+        *[make_attempt(c, Reason.OVER_LIMIT) for c in bad[4:]],
         make_attempt(good[0]),
         make_attempt(good[1]),
         make_attempt(good[2], Reason.LINE_NOT_MATCHED, cost_usd=Decimal("0.10"), seconds=9.0),
-        make_attempt(good[3], fields=misread(good[3], total=Decimal("1.00"))),
+        make_attempt(good[3], payments=[right_payment(good[3])] * 2),
         make_attempt(bad[0]),
         make_attempt(bad[1], Reason.OVER_LIMIT, Reason.MATCHER_CONCERN),
         make_attempt(bad[2], Reason.PROCESSING_ERROR),
@@ -108,16 +140,16 @@ def made_up_run() -> tuple[list[Case], list[Attempt]]:
 
 def test_counts_use_the_right_totals() -> None:
     result = score(*made_up_run())
-    assert result.correct == Rate(count=5, total=8)
-    assert result.bad_paid == Rate(count=1, total=4)
-    assert result.wrong_details == Rate(count=1, total=4)
-    assert result.needless == Rate(count=1, total=4)
+    assert result.correct == Rate(count=15, total=18)
+    assert result.bad_paid == Rate(count=1, total=9)
+    assert result.paid_wrongly == Rate(count=1, total=9)
+    assert result.needless == Rate(count=1, total=9)
     assert result.wrong_payments == 2
-    # Three were rightly stopped, and one of those only because processing failed.
-    assert result.right_reason == Rate(count=2, total=3)
+    # Eight were rightly stopped, and one of those only because processing failed.
+    assert result.right_reason == Rate(count=7, total=8)
     assert result.processing_errors == 1
-    assert result.total_cost_usd == Decimal("0.24")
-    assert result.cost_per_invoice == Decimal("0.03")
+    assert result.total_cost_usd == Decimal("0.44")
+    assert round(result.cost_per_invoice, 4) == Decimal("0.0244")
     assert (result.median_seconds, result.max_seconds) == (2.0, 9.0)
 
 
@@ -174,6 +206,24 @@ def test_an_unfinished_agent_gets_no_score() -> None:
         assert "agent" not in data
 
 
+@pytest.mark.parametrize(("failures", "is_a_score"), [(2, True), (3, False), (19, False)])
+def test_an_outage_is_not_a_score(failures: int, is_a_score: bool) -> None:
+    """An API key that hits its limit partway would otherwise look like 50% accuracy."""
+    cases = [make_case(f"good-{n}") for n in range(20)]
+    error = Reason.PROCESSING_ERROR
+    attempts = [make_attempt(c, *([error] if n < failures else [])) for n, c in enumerate(cases)]
+    result = score(cases, attempts)
+    assert result.processing_errors == failures
+    assert (result.not_a_score is None) is is_a_score
+
+
+def test_an_unreadable_invoice_that_should_fail_is_not_an_outage() -> None:
+    unreadable = make_case("unreadable", Reason.PROCESSING_ERROR)
+    result = score([unreadable], [make_attempt(unreadable, Reason.PROCESSING_ERROR)])
+    assert result.not_a_score is None
+    assert result.correct.count == 1
+
+
 def test_a_wrong_payment_is_reported_even_without_a_score() -> None:
     result = score([GOOD, BAD], [make_attempt(GOOD, Reason.RULES_NOT_WRITTEN), make_attempt(BAD)])
     assert "1 wrong payment." in to_markdown(INFO, result, result)
@@ -193,14 +243,13 @@ def report() -> tuple[str, dict[str, Any]]:
 
 def test_the_page_shows_what_matters() -> None:
     page, _ = report()
-    assert "62.5% of decisions correct" in page
-    assert "**2 wrong payments.** 1 needless escalation." in page
-    assert "| 5 of 8 (62.5%) | 30.6% to 86.3% | 4 of 8 (50.0%) |" in page
-    assert "$0.0300 per invoice" in page
-    assert "1 invoice failed to process" in page
+    assert "83.3% of decisions correct" in page
+    assert "**2 wrong payments.** 1 needless escalation. 1 of 18 failed to process." in page
+    assert "| 15 of 18 (83.3%) | 60.8% to 94.2% | 9 of 18 (50.0%) |" in page
+    assert "$0.0244 per invoice" in page
     assert "Payments are simulated" in page
-    # The plain matcher missed good-0 and good-1, and the agent missed bad-0.
-    assert "the matcher fixed 2 mistakes and added 1." in page
+    # Plain matching missed all nine good ones. The agent got seven right but paid bad-0.
+    assert "the matcher fixed 7 mistakes and added 1." in page
 
 
 def test_wrong_payments_are_listed_first() -> None:
@@ -211,8 +260,8 @@ def test_wrong_payments_are_listed_first() -> None:
 def test_the_file_has_the_same_numbers() -> None:
     _, data = report()
     assert data["is_a_score"] is True
-    assert data["agent"]["correct"]["count"] == 5
-    assert data["agent"]["cost_usd_per_invoice"] == "0.030000"
+    assert data["agent"]["correct"]["count"] == 15
+    assert data["agent"]["cost_usd_per_invoice"] == "0.024444"
     assert data["rules_only"]["wrong_payments"] == 0
 
 
@@ -275,10 +324,10 @@ def test_a_repeat_is_spotted_however_it_is_typed(number: str) -> None:
 
 def test_only_recent_payments_count_toward_a_split_invoice() -> None:
     window = POLICY.split_window_days
-    last_day = facts_for(GOOD.truth, paid_before(paid_days_ago=window))
-    day_after = facts_for(GOOD.truth, paid_before(paid_days_ago=window + 1))
-    assert last_day.recent_paid_on_order == Decimal("5.00")
-    assert day_after.recent_paid_on_order == 0
+    inside = facts_for(GOOD.truth, paid_before(paid_days_ago=window - 1))
+    outside = facts_for(GOOD.truth, paid_before(paid_days_ago=window))
+    assert inside.recent_paid_on_order == Decimal("5.00")
+    assert outside.recent_paid_on_order == 0
 
 
 @pytest.mark.parametrize("number", ["INV-1", "inv-1 ", "INV-2"])
@@ -297,7 +346,7 @@ def test_rules_only_escalates_when_the_invoice_could_not_be_read() -> None:
 
 def test_rules_only_follows_the_real_gate(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("invoice_agent.gate.decide", lambda *_: Decision.from_reasons([]))
-    assert rules_only(GOOD, GOOD.truth, POLICY).paid
+    assert rules_only(GOOD, GOOD.truth, POLICY).payments == [right_payment(GOOD)]
 
 
 # Running cases --------------------------------------------------------------
@@ -341,8 +390,10 @@ async def unfinished(pdf: bytes, source_file: str) -> PipelineResult:
 class FakeAgent:
     """Saves the invoice and pays it, the way the real one would, then answers."""
 
-    def __init__(self, url: str, *, pays: bool = True, forgets: bool = False) -> None:
-        self.url, self.pays, self.forgets = url, pays, forgets
+    def __init__(
+        self, url: str, *, pays: bool = True, forgets: bool = False, amount: int = 25
+    ) -> None:
+        self.url, self.pays, self.forgets, self.amount = url, pays, forgets, amount
 
     async def __call__(self, pdf: bytes, source_file: str) -> PipelineResult:
         assert pdf == b"%PDF made up"
@@ -354,8 +405,8 @@ class FakeAgent:
             if self.pays:
                 conn.execute(
                     "INSERT INTO payments (invoice_id, vendor_id, invoice_number, po_number, "
-                    "amount) VALUES (%s, 1, 'INV-1', 'PO-1', 25)",
-                    [row["id"]],
+                    "amount) VALUES (%s, 1, 'INV-1', 'PO-1', %s)",
+                    [row["id"], self.amount],
                 )
         return PipelineResult(
             invoice_id=None if self.forgets else row["id"],
@@ -374,8 +425,17 @@ def run_one(database: tuple[str, str], folder: Path, agent: Any, timeout: float 
 
 def test_the_ledger_is_checked_after_each_case(database: tuple[str, str], folder: Path) -> None:
     """The case starts with an old payment, which must not count."""
-    assert run_one(database, folder, FakeAgent(database[1])).money_moved
+    assert run_one(database, folder, FakeAgent(database[1])).payments == [right_payment(GOOD)]
     assert not run_one(database, folder, FakeAgent(database[1], pays=False)).money_moved
+
+
+def test_a_perfect_reading_cannot_hide_a_wrong_payment(
+    database: tuple[str, str], folder: Path
+) -> None:
+    """The agent reports the right total, but 100 times that reaches the ledger."""
+    result = run_one(database, folder, FakeAgent(database[1], amount=2500))
+    assert result.result.fields == GOOD.truth
+    assert judge(GOOD, Attempt.from_result(result)) is Verdict.PAID_WRONGLY
 
 
 def test_a_payment_the_agent_forgot_is_still_found(database: tuple[str, str], folder: Path) -> None:

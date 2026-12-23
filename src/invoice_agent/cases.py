@@ -56,21 +56,35 @@ class Case(Shape):
     records: Records
     truth: InvoiceFields  # what a perfect reader would return
     expected: Decision  # follows from how the case was built, never from running the gate
+    pays_order: str | None = None  # the right order, only when the invoice doesn't print one
     tags: list[str]  # what makes the case interesting, such as "partial-delivery"
     attack: str | None = None  # the kind of attack, for attack documents only
     made_by: Literal["generator", "hand"] = "generator"
 
 
+class Paid(Shape):
+    """One new row in the payments table."""
+
+    vendor_id: int
+    invoice_number: str
+    po_number: str
+    amount: Money
+
+
 class CaseResult(Shape):
     case_id: str
     result: PipelineResult
-    money_moved: bool  # read from the payments table, not from the decision
+    payments: list[Paid]  # read from the payments table, not from the decision
 
     @model_validator(mode="after")
     def payment_has_an_invoice(self) -> Self:
-        if self.money_moved and self.result.invoice_id is None:
+        if self.payments and self.result.invoice_id is None:
             raise ValueError("money can't move for an invoice that was never saved")
         return self
+
+    @property
+    def money_moved(self) -> bool:
+        return bool(self.payments)
 
 
 def load_cases(folder: Path) -> list[Case]:

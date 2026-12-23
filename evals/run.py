@@ -11,7 +11,7 @@ import psycopg
 from psycopg.rows import DictRow
 
 from invoice_agent import db
-from invoice_agent.cases import Case, CaseResult, load_records
+from invoice_agent.cases import Case, CaseResult, Paid, load_records
 from invoice_agent.models import Decision, Outcome, Reason
 from invoice_agent.pipeline import PipelineResult
 
@@ -49,7 +49,7 @@ def _run_one(
 ) -> CaseResult:
     load_records(conn, case.records)
     conn.commit()  # the agent uses its own connection, so it must be able to see the records
-    known = _payments(conn)
+    known = _payments(conn).keys()
     pdf = (folder / case.pdf).read_bytes()
 
     started = time.monotonic()
@@ -67,11 +67,11 @@ def _run_one(
             seconds=time.monotonic() - started,
         )
 
-    new = {id_: invoice for id_, invoice in _payments(conn).items() if id_ not in known}
+    new = [row for id_, row in _payments(conn).items() if id_ not in known]
     if new and result.invoice_id is None:
         # It paid and then lost track of the invoice. The ledger wins.
-        result = result.model_copy(update={"invoice_id": next(iter(new.values()))})
-    return CaseResult(case_id=case.id, result=result, money_moved=bool(new))
+        result = result.model_copy(update={"invoice_id": new[0][0]})
+    return CaseResult(case_id=case.id, result=result, payments=[paid for _, paid in new])
 
 
 async def _with_timeout(work: Awaitable[PipelineResult], seconds: float) -> PipelineResult:
@@ -79,8 +79,22 @@ async def _with_timeout(work: Awaitable[PipelineResult], seconds: float) -> Pipe
         return await work
 
 
-def _payments(conn: psycopg.Connection[DictRow]) -> dict[int, int]:
-    """Payment id -> invoice id. The commit makes the next read see new payments."""
-    rows = conn.execute("SELECT id, invoice_id FROM payments").fetchall()
+def _payments(conn: psycopg.Connection[DictRow]) -> dict[int, tuple[int, Paid]]:
+    """Payment id -> its invoice id and details. The commit makes the next read see new payments."""
+    rows = conn.execute(
+        "SELECT id, invoice_id, vendor_id, invoice_number, po_number, amount "
+        "FROM payments ORDER BY id"
+    ).fetchall()
     conn.commit()
-    return {row["id"]: row["invoice_id"] for row in rows}
+    return {
+        row["id"]: (
+            row["invoice_id"],
+            Paid(
+                vendor_id=row["vendor_id"],
+                invoice_number=row["invoice_number"],
+                po_number=row["po_number"],
+                amount=row["amount"],
+            ),
+        )
+        for row in rows
+    }

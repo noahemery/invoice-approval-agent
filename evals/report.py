@@ -24,8 +24,8 @@ def to_markdown(info: RunInfo, agent: Score, rules_only: Score) -> str:
         # Money moving is worth shouting about even when the rest means nothing.
         wrong = f"**{_summary_of_wrong(agent)}** " if agent.wrong_payments else ""
         return (
-            f"# Evaluation: no score\n\n{wrong}{agent.not_a_score} This run only shows that the "
-            f"evaluation itself works, so there is no accuracy to report.\n\n{about}\n"
+            f"# Evaluation: no score\n\n{wrong}{agent.not_a_score} "
+            f"There is no accuracy to report.\n\n{about}\n"
         )
 
     parts = [
@@ -56,6 +56,7 @@ def to_json(info: RunInfo, agent: Score, rules_only: Score) -> str:
     if agent.not_a_score:
         body["why_not"] = agent.not_a_score
         body["wrong_payments"] = agent.wrong_payments
+        body["processing_errors"] = agent.processing_errors
     else:
         body["agent"] = _numbers(agent)
         body["rules_only"] = _numbers(rules_only)
@@ -64,7 +65,10 @@ def to_json(info: RunInfo, agent: Score, rules_only: Score) -> str:
 
 def _summary(agent: Score) -> str:
     needless = agent.needless.count
-    return f"**{_summary_of_wrong(agent)}** {needless} needless {_plural('escalation', needless)}."
+    text = f"**{_summary_of_wrong(agent)}** {needless} needless {_plural('escalation', needless)}."
+    if agent.processing_errors:
+        text += f" {agent.processing_errors} of {agent.correct.total} failed to process."
+    return text
 
 
 def _summary_of_wrong(agent: Score) -> str:
@@ -76,9 +80,9 @@ def _table(agent: Score, rules_only: Score) -> str:
         ("Correct decisions, of all invoices", agent.correct, rules_only.correct),
         ("Bad invoices paid, of those to stop", agent.bad_paid, rules_only.bad_paid),
         (
-            "Paid with the wrong amount or number, of those to pay",
-            agent.wrong_details,
-            rules_only.wrong_details,
+            "Good invoices paid wrongly, of those to pay",
+            agent.paid_wrongly,
+            rules_only.paid_wrongly,
         ),
         ("Needless escalations, of those to pay", agent.needless, rules_only.needless),
         (
@@ -99,10 +103,7 @@ def _cost(agent: Score) -> str:
         f"{agent.max_seconds:.1f} s for the slowest."
     )
     if agent.processing_errors:
-        text += (
-            f" {agent.processing_errors} {_plural('invoice', agent.processing_errors)} "
-            "failed to process and may have cost more than is counted here."
-        )
+        text += " An invoice that failed to process may have cost more than is counted here."
     return text
 
 
@@ -140,7 +141,7 @@ def _numbers(score: Score) -> dict[str, object]:
         "correct": rate(score.correct),
         "wrong_payments": score.wrong_payments,
         "bad_paid": rate(score.bad_paid),
-        "wrong_details": rate(score.wrong_details),
+        "paid_wrongly": rate(score.paid_wrongly),
         "needless_escalations": rate(score.needless),
         "right_reason": rate(score.right_reason),
         "processing_errors": score.processing_errors,

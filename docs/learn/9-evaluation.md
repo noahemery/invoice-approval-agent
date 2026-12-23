@@ -10,7 +10,7 @@ There is no score yet. Until the payment rules exist, the report says "no score"
 
 An invoice is over the limit, so the right answer is to escalate, but the agent pays it.
 
-1. Start in `evals/run.py` at `_run_one()`. It empties the test database, loads that case's records, runs the agent, then looks for new rows in the payments table. It finds one, so `money_moved` is true.
+1. Start in `evals/run.py` at `_run_one()`. It empties the test database, loads that case's records, runs the agent, then looks for new rows in the payments table. It finds one and keeps its details.
 2. In `evals/score.py`, `judge()` compares that with the right answer and returns `PAID_BAD_INVOICE`. Every invoice gets exactly one of four verdicts.
 3. `score()` adds up the verdicts. It refuses to continue if any case has no result.
 4. `rules_only()` in `evals/baseline.py` takes the same reading of the invoice, matches it by plain text, and asks the same payment gate.
@@ -19,7 +19,8 @@ An invoice is over the limit, so the right answer is to escalate, but the agent 
 ## Why it's built this way
 
 - **The payments table decides, not the agent's answer.** The agent could say "escalate" after money already moved. Checking only what it said would miss that.
-- **Paying a good invoice the wrong amount counts as a wrong payment.** Comparing only "pay" with "pay" would call it correct.
+- **A good invoice must lead to exactly one right payment.** The vendor, order, number and amount in the payments table all have to match. Comparing only "pay" with "pay" would call a $2,500 payment on a $25 invoice correct.
+- **An outage is not a score.** If more than 10% of invoices fail to process, the report shows no number, because failures escalate and look like caution.
 - **A range comes with every rate.** With 60 invoices, 57 right is 95%, but the true rate is probably between 86% and 98%. The Wilson range was picked over plus-or-minus because plus-or-minus gives "100%, plus or minus 0" for a perfect run, which is far too sure.
 - **Drafts don't run.** Each run calls the real model and costs money, so it waits until a pull request is ready for review.
 
