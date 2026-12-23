@@ -17,7 +17,7 @@
  "p-016": "Everything was ordered on PO-4258, arrived, and is billed once.",
  "p-017": "The items are the ones on PO-4263. The vendor only abbreviates their names.",
  "p-018": "Everything was ordered on PO-4275, arrived, and is billed once.",
- "p-019": "It names PO-54284, which doesn't exist. The items match PO-4286 instead.",
+ "p-019": "No order is numbered PO-54284. The items fit PO-4286, but a person should confirm.",
  "p-020": "PO-54299 doesn't exist, and no order from this vendor has these items.",
  "p-021": "The total is exactly 2,500.00. Only amounts above it escalate.",
  "p-022": "No order number is printed, but only PO-4314 has these items, and all arrived.",
