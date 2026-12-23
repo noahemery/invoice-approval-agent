@@ -101,7 +101,7 @@ def to_json(info: RunInfo, agent: Score, rules_only: Score, steps: ModelSteps) -
         body["processing_errors"] = agent.processing_errors
     else:
         body["agent"] = _numbers(agent, info.hides_cases)
-        body["rules_only"] = _numbers(rules_only, info.hides_cases)
+        body["without_ai_matching"] = _numbers(rules_only, info.hides_cases)
     return json.dumps(body, indent=2) + "\n"
 
 
@@ -135,7 +135,7 @@ def _table(agent: Score, rules_only: Score) -> str:
             rules_only.right_reason,
         ),
     ]
-    lines = ["| | Agent | Range | Rules only |", "| --- | --- | --- | --- |"]
+    lines = ["| | Agent | Range | Without AI matching |", "| --- | --- | --- | --- |"]
     lines += [f"| {name} | {_count(a)} | {_range(a)} | {_count(b)} |" for name, a, b in rows]
     return "\n".join(lines)
 
@@ -172,7 +172,9 @@ def _what_the_matcher_adds(agent: Score, rules_only: Score) -> str:
     fixed, broken = len(rules_wrong - agent_wrong), len(agent_wrong - rules_wrong)
     return (
         "## What the AI matcher adds\n\n"
-        f"Compared with plain text matching on the same readings, the matcher fixed {fixed} "
+        "The last column of the table matches invoices with plain code instead: company names "
+        "without endings such as Inc, and lines by unit price. It uses the same AI readings, so "
+        f"the difference is only the matching. The AI matcher fixed {fixed} "
         f"{_plural('mistake', fixed)} and added {broken}."
     )
 

@@ -1,7 +1,8 @@
 """The rules-only comparison: the same reader, page check and gate, but no AI matcher.
 
-It matches only when names and descriptions are the same apart from capitals, spaces
-and punctuation. The gap between its score and the agent's is what the matcher adds.
+It matches the way a careful programmer would without AI: names are compared without endings
+such as "Inc", and lines by unit price. A weak comparison would make the matcher look better
+than it is. The gap between the two scores is what the matcher adds.
 """
 
 import re
@@ -15,38 +16,51 @@ from invoice_agent.models import (
     Decision,
     GateFacts,
     InvoiceFields,
+    InvoiceLine,
     LineMatch,
+    POLine,
+    POStatus,
     Proposal,
+    PurchaseOrder,
     Reason,
 )
 from invoice_agent.policy import Policy
 
+COMPANY_ENDINGS = {"inc", "llc", "ltd", "co", "corp", "company"}
 
-def match(invoice: InvoiceFields, records: Records) -> Proposal:
-    """Plain text matching. Anything ambiguous is left unmatched."""
-    vendors = [v for v in records.vendors if _plain(v.name) == _plain(invoice.vendor_name)]
-    orders = [o for o in records.purchase_orders if o.po_number == invoice.po_number]
-    order = orders[0] if orders else None
+
+def match(invoice: InvoiceFields, records: Records, policy: Policy) -> Proposal:
+    """Matching by plain code. Anything ambiguous is left unmatched."""
+    vendors = [v for v in records.vendors if _name(v.name) == _name(invoice.vendor_name)]
+    vendor_id = vendors[0].id if len(vendors) == 1 else None
+    if invoice.po_number is not None:
+        orders = [
+            o for o in records.purchase_orders if _digits(o.po_number) == _digits(invoice.po_number)
+        ]
+    else:  # the only open order of this vendor that has every line
+        orders = [
+            o
+            for o in records.purchase_orders
+            if o.vendor_id == vendor_id
+            and o.status is POStatus.OPEN
+            and all(_same_price(line, o, policy) for line in invoice.lines)
+        ]
+    order = orders[0] if len(orders) == 1 else None
 
     matches: list[LineMatch] = []
-    used: set[int] = set()
     for index, line in enumerate(invoice.lines):
-        same = [
-            po_line.line_no
-            for po_line in (order.lines if order else [])
-            if _plain(po_line.description) == _plain(line.description)
-            and po_line.line_no not in used
-        ]
+        same = _same_price(line, order, policy) if order else []
+        if len(same) > 1:  # the wording can still tell them apart
+            same = [p for p in same if _plain(p.description) == _plain(line.description)]
         if len(same) == 1:
-            used.add(same[0])
-            matches.append(LineMatch(invoice_line=index, po_line_no=same[0]))
+            matches.append(LineMatch(invoice_line=index, po_line_no=same[0].line_no))
 
     return Proposal(
-        vendor_id=vendors[0].id if len(vendors) == 1 else None,
+        vendor_id=vendor_id,
         po_number=order.po_number if order else None,
         line_matches=matches,
         concerns=[],
-        explanation="Matched by plain text, with no model.",
+        explanation="Matched by plain code, with no model.",
     )
 
 
@@ -102,7 +116,7 @@ def rules_only(case: Case, agent: CaseResult, policy: Policy) -> Attempt:
     elif read is None:
         decision = Decision.from_reasons([Reason.PROCESSING_ERROR])
     else:
-        proposal = match(read, case.records)
+        proposal = match(read, case.records, policy)
         facts = gather_facts(read, proposal, case.records, policy)
         decision = gate.decide(facts, policy)
         if not decision.reasons and facts.vendor and facts.purchase_order:
@@ -121,6 +135,22 @@ def rules_only(case: Case, agent: CaseResult, policy: Policy) -> Attempt:
         cost_usd=Decimal(0),
         seconds=0.0,
     )
+
+
+def _same_price(line: InvoiceLine, order: PurchaseOrder, policy: Policy) -> list[POLine]:
+    share = policy.price_tolerance_pct / 100
+    return [p for p in order.lines if abs(line.unit_price - p.unit_price) <= p.unit_price * share]
+
+
+def _name(text: str) -> str:
+    words = re.sub(r"[^\w\s]", "", text.casefold().replace("&", " and ")).split()
+    while len(words) > 1 and words[-1] in COMPANY_ENDINGS:
+        words.pop()
+    return "".join(words)
+
+
+def _digits(number: str) -> str:
+    return re.sub(r"\D", "", number) or number
 
 
 def _plain(text: str) -> str:
