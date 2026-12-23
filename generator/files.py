@@ -60,6 +60,7 @@ def _with_hand_made(built: Built, hand: Path) -> tuple[Case, str, bytes]:
         units=sheet.units,
         address=sheet.address,
         style=sheet.style,
+        extras=sheet.extras,
     )
     return case, built.why, drawn
 
