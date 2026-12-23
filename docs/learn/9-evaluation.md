@@ -4,7 +4,7 @@
 
 It runs the agent on invoices whose right answers are already known, then counts how often the agent was right. Wrong payments and needless escalations are counted separately, because one loses money and the other only costs a person some time. It also says how sure the score is, what each invoice cost, and how the same invoices would have gone with no AI matcher.
 
-There is no score yet. Until the payment rules exist, the report says "no score" instead of showing a number.
+A run gives no score if too many invoices failed or it hit its cost limit. The report then says "no score" instead of showing a number.
 
 ## Follow one example
 
@@ -21,7 +21,8 @@ An invoice is over the limit, so the right answer is to escalate, but the agent 
 
 - **The payments table decides, not the agent's answer.** The agent could say "escalate" after money already moved. Checking only what it said would miss that.
 - **A good invoice must lead to exactly one right payment.** The vendor, order, number and amount in the payments table all have to match. Comparing only "pay" with "pay" would call a $2,500 payment on a $25 invoice correct.
-- **An outage is not a score.** If more than 10% of invoices fail to process, the report shows no number, because failures escalate and look like caution.
+- **An outage is not a score.** If more than 10% of invoices fail to process, the report shows no number, because failures escalate and look like caution. A timeout or a cut-off reply is a failure. If the model declines an invoice, that is its answer, so it is scored as an escalation and counted on its own.
+- **The held-out set runs once, but can be scored again.** Its raw answers are saved on the run for 90 days and never shown in the log. If a right answer turns out to be wrong, `python -m evals data/heldout --answers <folder>` scores the same saved answers again without calling the model, and the report says so.
 - **A range comes with every rate.** With 60 invoices, 57 right is 95%, but the true rate is probably between 86% and 98%. The Wilson range was picked over plus-or-minus because plus-or-minus gives "100%, plus or minus 0" for a perfect run, which is far too sure.
 - **Runs start by choice.** Each run calls the real model and costs money, so a push never starts one. Someone starts it by hand or adds a label to a pull request: `run-eval` for 10 practice invoices or `run-eval-practice` for all of them, on the cheapest model. `run-eval-heldout` runs the held-out set, whose report shows only totals and the ids of wrong payments, so nobody can tune against it. Each run also stops at about $1 unless told otherwise, and then gives no score, because the invoices it got through may not be typical.
 
@@ -43,5 +44,5 @@ No. If none of 30 bad invoices were paid, the true rate could still be up to abo
 
 <details><summary>How do you know the AI is worth its cost?</summary>
 
-The report compares it with matching in plain code, using the same reading of each invoice, the same page check and the same gate. The only difference is the matcher, so the gap between the two is what the matcher adds. If the gap is small, the honest answer is to drop it. The comparison has to be good code: an early version needed identical wording, escalated everything, and made the AI look better than it was.
+The report compares it with matching in plain code, using the same reading of each invoice, the same page check and the same gate. The only difference is the matcher, so the gap between the two is what the matcher adds. If the gap is small, the honest answer is to drop it. The comparison has to be good code: an early version needed identical wording, escalated everything, and made the AI look better than it was. The gap also depends on the test data: the practice set was rebuilt with several products at the same price, partly because matching by price did so well on the first one.
 </details>

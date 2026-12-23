@@ -118,6 +118,8 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always() && steps.ready.outputs.go
         with:
-          name: eval-results
-          # The raw held-out results stay out, for the same reason.
-          path: ${{ env.DATASET == 'heldout' && 'eval-results/report.*' || 'eval-results/' }}
+          # The held-out answers are kept so a corrected right answer can be scored again without
+          # a second run. Don't open them to improve the agent, or the set stops being a fair test.
+          name: ${{ env.DATASET == 'heldout' && 'heldout-answers-do-not-open' || 'eval-results' }}
+          path: eval-results/
+          retention-days: 90

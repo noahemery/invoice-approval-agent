@@ -15,7 +15,7 @@ from psycopg.rows import DictRow
 from test_cases import example_case
 from test_contracts import POLICY
 
-from evals.__main__ import _dollars, evaluate, main
+from evals.__main__ import _dollars, evaluate, main, score_again
 from evals.baseline import gather_facts, match, rules_only
 from evals.reading import Misread, ModelSteps, right_lines, score_steps
 from evals.report import RunInfo, to_json, to_markdown
@@ -241,6 +241,19 @@ def test_an_unreadable_invoice_that_should_fail_is_not_an_outage() -> None:
     result = score([unreadable], [make_attempt(unreadable, Reason.PROCESSING_ERROR)])
     assert result.not_a_score is None
     assert result.correct.count == 1
+
+
+@pytest.mark.parametrize("stopped_by", ["reader_declined", "refusal", "max_tokens", None])
+def test_declining_is_an_answer_and_not_an_outage(stopped_by: str | None) -> None:
+    """Declining a good invoice is a needless escalation. Any other missing answer is a failure."""
+    answered = answer(Reason.PROCESSING_ERROR, fields=None)
+    run = answered.result.model_copy(update={"stopped_by": stopped_by})
+    result = score([GOOD], [Attempt.from_result(answered.model_copy(update={"result": run}))])
+    declined = stopped_by in {"reader_declined", "refusal"}
+    assert (result.declined, result.processing_errors) == ((1, 0) if declined else (0, 1))
+    assert (result.not_a_score is None) is declined
+    assert result.needless.count == 1
+    assert ("The model declined 1 of 1." in to_markdown(INFO, result, result, STEPS)) is declined
 
 
 def test_a_wrong_payment_is_reported_even_without_a_score() -> None:
@@ -767,6 +780,34 @@ def test_a_whole_run_writes_its_files(database: tuple[str, str], folder: Path) -
     assert (result.correct.count, result.wrong_payments) == (1, 1)
     assert len((out / "results.jsonl").read_text().splitlines()) == 2
     assert json.loads((out / "report.json").read_text())["agent"]["wrong_payments"] == 1
+
+
+def test_saved_answers_can_be_scored_again(database: tuple[str, str], folder: Path) -> None:
+    """If a right answer turns out to be wrong, the model shouldn't get a second try."""
+    first, second = folder / "first", folder / "second"
+    agent = FakeAgent(database[1])
+    before = evaluate(folder, None, first, agent)
+    assert before and before.wrong_payments == 1
+
+    corrected = [GOOD, BAD.model_copy(update={"expected": GOOD.expected})]
+    (folder / "cases.jsonl").write_text("\n".join(c.model_dump_json() for c in corrected))
+    after = score_again(folder, None, second, first)
+    assert (after.correct.count, after.wrong_payments, agent.calls) == (2, 0, 2)
+    assert (second / "results.jsonl").read_text() == (first / "results.jsonl").read_text()
+
+    old, new = (json.loads((out / "report.json").read_text())["run"] for out in (first, second))
+    assert old["rescored"] is None and new["rescored"]
+    assert new | {"rescored": None} == old
+    assert "**Scored again " in (second / "report.md").read_text()
+
+    with pytest.raises(ValueError, match="another folder"):
+        score_again(folder, None, first, first)
+    with pytest.raises(ValueError, match="exactly one result"):
+        score_again(folder, 1, second, first)
+    other = folder / "other"
+    other.mkdir()
+    with pytest.raises(ValueError, match="not other"):
+        score_again(other, None, second, first)
 
 
 def test_the_unfinished_agent_runs_but_gets_no_score(

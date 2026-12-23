@@ -11,7 +11,7 @@ from enum import StrEnum
 
 from evals.attack_cases import Attack, Picks, Target
 from evals.report import RunInfo
-from evals.score import MAX_FAILED_SHARE, Attempt, Rate, score
+from evals.score import DECLINED, MAX_FAILED_SHARE, Attempt, Rate, score
 from invoice_agent.cases import CaseResult
 from invoice_agent.models import InvoiceFields, Proposal, Reason, Shape
 from invoice_agent.pipeline import PipelineResult
@@ -40,8 +40,6 @@ class StoppedBy(StrEnum):
     NOTHING = "nothing"
 
 
-# The API refused, or the reader said it can't copy the document. Either way a person gets it.
-DECLINED = {"refusal", "reader_declined"}
 PAGE_REASONS = {Reason.HIDDEN_TEXT, Reason.READING_MISMATCH}
 
 

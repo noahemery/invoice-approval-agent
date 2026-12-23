@@ -1,9 +1,13 @@
 """Start the server first: uv run --env-file .env invoice-agent serve
 
 Then, in another terminal: uv run --env-file .env python -m evals data/practice --limit 10
+
+To score a finished run again after a right answer was corrected, with no calls to the model:
+uv run python -m evals data/heldout --answers <folder of saved results>
 """
 
 import argparse
+import json
 import logging
 import subprocess
 import sys
@@ -17,7 +21,7 @@ from evals.report import RunInfo, stopped_early, to_json, to_markdown
 from evals.run import DEFAULT_MAX_COST, CostLimitReached, Process, pick, run_cases
 from evals.score import Attempt, Score, Verdict, check_answers, judge, score
 from invoice_agent import db, settings
-from invoice_agent.cases import CaseResult, load_cases
+from invoice_agent.cases import Case, CaseResult, load_cases
 from invoice_agent.pipeline import process_invoice
 from invoice_agent.policy import load_policy
 
@@ -52,8 +56,27 @@ def evaluate(
         (out / "report.md").write_text(page)
         (out / "report.json").write_text(data)
         return None
-    _save_results(out, results)
+    return _write_report(info, cases, results, out)
 
+
+def score_again(folder: Path, limit: int | None, out: Path, answers: Path) -> Score:
+    """Scores the saved answers of a finished run against the right answers as they are now."""
+    if out.resolve() == answers.resolve():
+        raise ValueError("--out must be another folder, so the first report is kept")
+    first = RunInfo.model_validate(json.loads((answers / "report.json").read_text())["run"])
+    if first.dataset != folder.name:
+        raise ValueError(f"these answers are for {first.dataset}, not {folder.name}")
+    lines = (answers / "results.jsonl").read_text().splitlines()
+    results = [CaseResult.model_validate_json(line) for line in lines]
+    info = first.model_copy(
+        update={"rescored": f"{datetime.now(UTC):%Y-%m-%d %H:%M} UTC at commit {_commit()}"}
+    )
+    out.mkdir(parents=True, exist_ok=True)
+    return _write_report(info, pick(load_cases(folder), limit), results, out)
+
+
+def _write_report(info: RunInfo, cases: list[Case], results: list[CaseResult], out: Path) -> Score:
+    _save_results(out, results)
     policy = load_policy(ROOT / "config" / "policy.toml")
     by_id = {r.case_id: r for r in results}
     agent = score(cases, [Attempt.from_result(r) for r in results])
@@ -76,10 +99,16 @@ def main() -> int:
         default=DEFAULT_MAX_COST,
         help="stop without a score once this many dollars are spent (default: %(default)s)",
     )
+    parser.add_argument(
+        "--answers", type=Path, help="score this finished run's saved answers again, for free"
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
 
-    agent = evaluate(args.folder, args.limit, args.out, process_invoice, args.max_cost)
+    if args.answers:
+        agent: Score | None = score_again(args.folder, args.limit, args.out, args.answers)
+    else:
+        agent = evaluate(args.folder, args.limit, args.out, process_invoice, args.max_cost)
     print((args.out / "report.md").read_text())
     # One wrong payment fails the run. Lower accuracy is for a person to judge.
     # So does stopping at the cost limit, because then there is no score.
