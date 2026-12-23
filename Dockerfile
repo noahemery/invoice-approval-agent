@@ -14,6 +14,7 @@ FROM base AS lambda
 COPY --from=public.ecr.aws/awsguru/aws-lambda-adapter:1.1.0 /lambda-adapter /opt/extensions/lambda-adapter
 RUN uv sync --locked --no-dev --no-editable --group aws
 COPY deploy/start.py ./deploy/start.py
+COPY data/practice ./data/practice
 ENV AWS_LWA_READINESS_CHECK_PATH=/health
 USER app
 CMD ["python", "deploy/start.py"]

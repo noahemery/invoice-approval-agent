@@ -47,6 +47,25 @@ button {
 button:disabled { opacity: 0.6; cursor: wait; }
 :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 
+#samples h2 { margin: 2rem 0 0.25rem; font-size: 1rem; color: inherit; }
+#samples ul { margin: 0; padding: 0; list-style: none; }
+#samples li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 1rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--line);
+}
+#samples li span { flex: 1 1 14rem; }
+a { color: var(--accent); }
+button.quiet {
+  padding: 0.35rem 0.8rem;
+  border: 1px solid var(--accent);
+  background: none;
+  color: var(--accent);
+}
+
 #result { padding-top: 1.5rem; border-top: 1px solid var(--line); outline: none; }
 #result.escalate h2 { color: var(--person); }
 #result ul { margin: 0.5rem 0 0; padding-left: 1.25rem; }

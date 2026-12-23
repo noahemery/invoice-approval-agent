@@ -76,18 +76,56 @@ async function send(file) {
   return reply;
 }
 
-$("form").addEventListener("submit", async (event) => {
-  event.preventDefault();
+function setBusy(busy) {
+  for (const button of document.querySelectorAll("button")) button.disabled = busy;
+}
+
+async function check(getFile) {
   $("result").hidden = true;
-  $("send").disabled = true;
+  setBusy(true);
   $("status").textContent = "Reading and matching. This can take a minute or two.";
   try {
-    const result = await send($("file").files[0]);
+    const result = await send(await getFile());
     $("status").textContent = "";
     show(result);
   } catch (error) {
     $("status").textContent = error.message;
   } finally {
-    $("send").disabled = false;
+    setBusy(false);
   }
+}
+
+$("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  check(() => $("file").files[0]);
 });
+
+async function fetchSample(address) {
+  const response = await fetch(address).catch(() => null);
+  if (!response?.ok) throw new Error("Couldn't load that sample. Please try again.");
+  return response.blob();
+}
+
+function sampleRow({ id, label }) {
+  const address = `samples/${id}.pdf`;
+  const view = element("a", "View PDF");
+  view.href = address;
+  view.target = "_blank";
+  view.setAttribute("aria-label", `View PDF: ${label}`);
+  const button = element("button", "Check it");
+  button.className = "quiet";
+  button.setAttribute("aria-label", `Check it: ${label}`);
+  button.addEventListener("click", () => check(() => fetchSample(address)));
+  const row = document.createElement("li");
+  row.append(element("span", label), view, button);
+  return row;
+}
+
+async function showSamples() {
+  const response = await fetch("samples").catch(() => null);
+  const samples = response?.ok ? await response.json() : [];
+  $("sample-list").replaceChildren(...samples.map(sampleRow));
+  $("samples").hidden = !samples.length;
+}
+
+showSamples();
