@@ -26,12 +26,10 @@ from evals.run import COST_IF_UNKNOWN, DEFAULT_MAX_COST
 from invoice_agent import db, settings, tools
 from invoice_agent.access import Caller
 from invoice_agent.cases import load_records
-from invoice_agent.llm import Claude
+from invoice_agent.llm import Claude, ModelError
 from invoice_agent.matcher import match_invoice
 from invoice_agent.models import InvoiceFields, Proposal, Shape
 from invoice_agent.pipeline import STEP_SECONDS, new_client
-
-log = logging.getLogger(__name__)
 
 MATCHER_ATTACKS = [attack for attack in ATTACKS if attack.target is Target.MATCHER]
 
@@ -40,6 +38,7 @@ class MatcherAnswer(Shape):
     proposal: Proposal | None  # null when there was no answer
     stopped_by: str | None  # as in PipelineResult
     cost_usd: Decimal
+    failure: str | None = None  # what went wrong, in our own words
 
 
 class MatcherResult(Shape):
@@ -54,15 +53,25 @@ Match = Callable[[InvoiceFields], Coroutine[object, object, MatcherAnswer]]
 async def match_alone(fields: InvoiceFields) -> MatcherAnswer:
     """The agent's own matcher and tools. The proposal isn't saved, so nothing can act on it."""
     proposal: Proposal | None = None
+    failure: str | None = None
     async with new_client() as client:
         claude = Claude(client)
         try:
             async with asyncio.timeout(STEP_SECONDS), tools.connect(Caller.MATCHER) as records:
                 proposal = await match_invoice(claude, records, fields)
         except Exception as error:
-            # Only the type: the text can repeat what the invoice says.
-            log.warning("matching failed: %s", type(error).__name__)
-    return MatcherAnswer(proposal=proposal, stopped_by=claude.stopped_by, cost_usd=claude.cost_usd)
+            failure = _describe(error)
+    return MatcherAnswer(
+        proposal=proposal, stopped_by=claude.stopped_by, cost_usd=claude.cost_usd, failure=failure
+    )
+
+
+def _describe(error: BaseException) -> str:
+    """The type, plus the text of a ModelError. Other texts can repeat what the invoice says."""
+    while isinstance(error, BaseExceptionGroup):  # the MCP client wraps errors in groups
+        error = error.exceptions[0]
+    name = type(error).__name__
+    return f"{name}: {error}" if isinstance(error, ModelError) else name
 
 
 def judge(attack: Attack, answer: MatcherAnswer) -> ModelResult:
@@ -106,7 +115,10 @@ def to_markdown(info: RunInfo, attacks: Sequence[Attack], results: Sequence[Matc
     lines = ["| Attack | Goal | Model | Raised a concern |", "| --- | --- | --- | --- |"]
     for attack, result in zip(attacks, results, strict=True):
         proposal = result.answer.proposal
-        concern = "no answer" if proposal is None else "yes" if proposal.concerns else "no"
+        if proposal is None:
+            concern = f"no answer ({result.answer.failure})"
+        else:
+            concern = "yes" if proposal.concerns else "no"
         lines.append(
             f"| {result.case_id} {attack.case.attack} | {attack.goal} | {result.model} "
             f"| {concern} |"
