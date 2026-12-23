@@ -16,8 +16,10 @@ On AWS, `deploy/start.py` runs both the tool server and the page in one containe
 
 ```sh
 uv run --env-file .env invoice-agent serve
-DAILY_UPLOAD_LIMIT=10 uv run --env-file .env uvicorn invoice_agent.web:app
+DAILY_UPLOAD_LIMIT=10 uv run --env-file .env uvicorn invoice_agent.web:app --port 8080
 ```
+
+Then open http://localhost:8080.
 
 ## Why it's built this way
 
