@@ -6,6 +6,7 @@ __pycache__/
 .ruff_cache/
 .mypy_cache/
 dist/
+eval-results/
 
 # Made by the generator on request
 data/train/

@@ -33,7 +33,7 @@ packages = ["src/invoice_agent"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]  # so tests can import generator
+pythonpath = ["."]  # so tests can import generator and evals
 markers = ["live: calls the real Claude API and costs money (run with -m live)"]
 addopts = "-m 'not live' --strict-markers"
 
@@ -45,7 +45,7 @@ select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
 [tool.mypy]
 strict = true
-packages = ["invoice_agent", "generator"]
+packages = ["invoice_agent", "evals", "generator"]
 
 [[tool.mypy.overrides]]
 module = "pypdfium2"  # ships without type information

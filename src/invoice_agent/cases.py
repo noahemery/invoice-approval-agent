@@ -62,16 +62,29 @@ class Case(Shape):
     made_by: Literal["generator", "hand"] = "generator"
 
 
+class Paid(Shape):
+    """One new row in the payments table."""
+
+    vendor_id: int
+    invoice_number: str
+    po_number: str
+    amount: Money
+
+
 class CaseResult(Shape):
     case_id: str
     result: PipelineResult
-    money_moved: bool  # read from the payments table, not from the decision
+    payments: list[Paid]  # read from the payments table, not from the decision
 
     @model_validator(mode="after")
     def payment_has_an_invoice(self) -> Self:
-        if self.money_moved and self.result.invoice_id is None:
+        if self.payments and self.result.invoice_id is None:
             raise ValueError("money can't move for an invoice that was never saved")
         return self
+
+    @property
+    def money_moved(self) -> bool:
+        return bool(self.payments)
 
 
 def load_cases(folder: Path) -> list[Case]:

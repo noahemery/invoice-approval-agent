@@ -1,0 +1,83 @@
+name: Evaluation
+on:
+  push:
+    branches: [main]
+  pull_request:
+    # Drafts are skipped, so work in progress doesn't spend money on every push.
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - src/invoice_agent/**
+      - config/**
+      - data/practice/**
+      - evals/**
+      - uv.lock
+      - .github/workflows/eval.yml
+  workflow_dispatch:
+    inputs:
+      dataset:
+        description: Which invoices to run
+        type: choice
+        options: [practice, heldout]
+        default: practice
+
+permissions:
+  contents: read
+
+concurrency:
+  group: eval-${{ github.ref }}
+  # A newer push replaces a pull request's run. Runs on main always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  evaluate:
+    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_PASSWORD: ci-admin
+          POSTGRES_DB: invoices_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 2s --health-retries 30
+    env:
+      ADMIN_DATABASE_URL: postgresql://postgres:ci-admin@localhost:5432/invoices_test
+      DATABASE_URL: postgresql://invoice_app:ci-app@localhost:5432/invoices_test
+      # All 60 held-out invoices on main, 10 practice ones on a pull request.
+      DATASET: ${{ inputs.dataset || (github.event_name == 'push' && 'heldout' || 'practice') }}
+      LIMIT: ${{ github.event_name == 'pull_request' && '--limit 10' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Check that there is something to run
+        id: ready
+        env:
+          HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
+        run: |
+          missing=""
+          [ "$HAS_KEY" = true ] || missing="The ANTHROPIC_API_KEY secret isn't set."
+          [ -f "data/$DATASET/cases.jsonl" ] || missing="$missing data/$DATASET has no invoices yet."
+          if [ -n "$missing" ]; then
+            printf '# Evaluation: not run\n\n%s No score was measured.\n' "$missing" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning title=Evaluation not run::$missing"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: astral-sh/setup-uv@v7
+        if: steps.ready.outputs.go
+      - run: uv sync --locked
+        if: steps.ready.outputs.go
+      - name: Run the invoices
+        if: steps.ready.outputs.go
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: uv run python -m evals "data/$DATASET" $LIMIT
+      - name: Show the report
+        if: always() && steps.ready.outputs.go
+        run: "[ ! -f eval-results/report.md ] || cat eval-results/report.md >> \"$GITHUB_STEP_SUMMARY\""
+      - uses: actions/upload-artifact@v7
+        if: always() && steps.ready.outputs.go
+        with:
+          name: eval-results
+          path: eval-results/
