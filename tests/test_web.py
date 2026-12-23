@@ -154,6 +154,21 @@ def test_a_crash_shows_no_details(client: TestClient, monkeypatch: pytest.Monkey
     assert "secret detail" not in reply.text
 
 
+def test_old_demo_payments_are_undone_before_the_agent_runs(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    steps: list[str] = []
+
+    async def run(pdf: bytes, source_file: str) -> PipelineResult:
+        steps.append("run")
+        raise RuntimeError("far enough for this test")
+
+    monkeypatch.setattr(web.demo, "undo_old_payments", lambda _: steps.append("undo"))
+    monkeypatch.setattr(web, "process_invoice", run)
+    client.post("/invoices", content=PDF, headers=HEADERS)
+    assert steps == ["undo", "run"]
+
+
 def test_a_stuck_invoice_gets_an_answer(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:

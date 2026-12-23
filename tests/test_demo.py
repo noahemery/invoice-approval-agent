@@ -88,6 +88,13 @@ def test_the_app_still_cannot_delete_payments_itself(demo_conn: Conn) -> None:
         demo_conn.execute("DELETE FROM payments")
 
 
+def test_no_other_account_can_undo_payments(demo_conn: Conn) -> None:
+    demo_conn.execute("CREATE ROLE someone_else")
+    demo_conn.execute("SET LOCAL ROLE someone_else")
+    with pytest.raises(psycopg.errors.InsufficientPrivilege):
+        demo_conn.execute("SELECT undo_old_demo_payments()")
+
+
 def test_an_ordinary_database_has_no_way_to_undo_payments(database: tuple[str, str]) -> None:
     demo.undo_old_payments(database[1])
     with db.connect(database[1]) as conn, pytest.raises(psycopg.errors.UndefinedFunction):
