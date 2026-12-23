@@ -1,0 +1,39 @@
+[project]
+name = "invoice-finetune"
+version = "0.1.0"
+description = "Trains a small open model to read invoices and compares it with Claude."
+requires-python = ">=3.13"
+dependencies = [
+    "invoice-agent",
+    "accelerate>=1.16,<2",
+    "anthropic>=2.25,<3",
+    "datasets>=5.2,<6",
+    "peft>=0.22,<0.23",
+    "pydantic>=2.12,<3",
+    "pypdf>=7.4,<8",
+    "torch>=2.16,<2.17",
+    "transformers>=5.27,<6",
+    "trl>=1.20,<2",
+]
+
+[dependency-groups]
+dev = ["mypy>=1.18", "pytest>=8.4", "reportlab>=5.2"]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+invoice-agent = { path = "..", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+[tool.mypy]
+strict = true
+files = ["*.py"]
+
+[[tool.mypy.overrides]]
+module = ["datasets.*", "peft.*", "transformers.*", "trl.*"]
+ignore_missing_imports = true
+follow_imports = "skip"

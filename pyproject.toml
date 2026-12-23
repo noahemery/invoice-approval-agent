@@ -1,0 +1,56 @@
+[project]
+name = "invoice-agent"
+version = "0.1.0"
+description = "Matches invoices to purchase orders and receipts, then lets plain code decide whether to pay."
+readme = "README.md"
+requires-python = ">=3.13"
+dependencies = [
+    "anthropic>=2.25,<3",
+    "mcp>=2.4.1,<3",
+    "psycopg[binary]>=3.2,<4",
+    "pydantic>=2.12,<3",
+    "pypdfium2>=5,<6",
+    "starlette>=1.11,<2",
+    "uvicorn>=0.58,<1",
+]
+
+[dependency-groups]
+aws = ["boto3>=1.45,<2"]
+dev = [
+    "cfn-lint>=1.64",
+    "mypy>=1.18",
+    "pytest>=8.4",
+    "reportlab>=5.2.0",
+    "ruff>=0.14",
+    "types-reportlab>=5.1.3.20261221",
+]
+
+[project.scripts]
+invoice-agent = "invoice_agent.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/invoice_agent"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]  # so tests can import generator and evals
+markers = ["live: calls the real Claude API and costs money (run with -m live)"]
+addopts = "-m 'not live' --strict-markers"
+
+[tool.ruff]
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
+
+[tool.mypy]
+strict = true
+packages = ["invoice_agent", "evals", "generator"]
+
+[[tool.mypy.overrides]]
+module = ["pypdfium2", "pypdfium2.raw"]  # ships without type information
+ignore_missing_imports = true

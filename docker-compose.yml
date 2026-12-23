@@ -1,0 +1,37 @@
+# Local use only. These passwords protect nothing but simulated data on your own machine.
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_PASSWORD: local-admin
+      POSTGRES_DB: invoices_test
+    ports: ["127.0.0.1:5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d invoices_test"]
+      interval: 2s
+      retries: 30
+
+  setup:
+    build: .
+    command: ["invoice-agent", "setup-db"]
+    environment:
+      ADMIN_DATABASE_URL: postgresql://postgres:local-admin@db:5432/invoices_test
+      DATABASE_URL: postgresql://invoice_app:local-app@db:5432/invoices_test
+    depends_on:
+      db: { condition: service_healthy }
+
+  server:
+    build: .
+    command: ["invoice-agent", "serve", "--host", "0.0.0.0"]
+    environment:
+      DATABASE_URL: postgresql://invoice_app:local-app@db:5432/invoices_test
+      INTAKE_TOKEN: local-intake-token-for-simulated-data
+      MATCHER_TOKEN: local-matcher-token-for-simulated-data
+      GATE_TOKEN: local-gate-token-for-simulated-data-only
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000))"]
+      interval: 2s
+      retries: 30

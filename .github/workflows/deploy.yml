@@ -1,0 +1,61 @@
+# Puts the demo page on AWS. It never starts by itself: open the Actions tab,
+# choose Deploy, then "Run workflow". Set up AWS first with deploy/README.md.
+name: Deploy
+on:
+  workflow_dispatch:
+    inputs:
+      daily_limit:
+        description: Invoices the page may process per day, for all visitors together (0 keeps uploads off)
+        type: number
+        default: 0
+
+permissions:
+  contents: read
+  id-token: write # lets AWS check that this run comes from this repository
+
+concurrency: deploy
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      TAG: ${{ github.sha }}
+      DAILY_LIMIT: ${{ inputs.daily_limit }}
+    steps:
+      - uses: actions/checkout@v7
+
+      # Pinned to exact versions, because these two handle AWS access.
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE }}
+          aws-region: ${{ vars.AWS_REGION }}
+      - id: ecr
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2.2.1
+
+      - name: Build and push the image
+        env:
+          IMAGE: ${{ steps.ecr.outputs.registry }}/invoice-agent
+        run: |
+          echo "IMAGE_URI=$IMAGE:$TAG" >> "$GITHUB_ENV"
+          if aws ecr describe-images --repository-name invoice-agent --image-ids "imageTag=$TAG" > /dev/null 2>&1; then
+            echo "This version was already pushed."
+          else
+            # Lambda rejects the extra build record that Docker adds by default.
+            docker build --target lambda --provenance=false --tag "$IMAGE:$TAG" .
+            docker push "$IMAGE:$TAG"
+          fi
+
+      - name: Update the page
+        run: |
+          aws cloudformation deploy --stack-name invoice-agent-app --template-file deploy/app.yaml \
+            --no-fail-on-empty-changeset \
+            --parameter-overrides "ImageUri=$IMAGE_URI" "DailyUploadLimit=$DAILY_LIMIT"
+
+      - name: Check that it answers
+        run: |
+          url=$(aws cloudformation describe-stacks --stack-name invoice-agent-app \
+            --query "Stacks[0].Outputs[?OutputKey=='Url'].OutputValue" --output text)
+          curl --fail --silent --show-error --retry 5 --retry-all-errors "${url}health"
+          echo "Live at $url" >> "$GITHUB_STEP_SUMMARY"
