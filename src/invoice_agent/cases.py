@@ -88,7 +88,7 @@ class CaseResult(Shape):
 
 
 def load_cases(folder: Path) -> list[Case]:
-    lines = (folder / "cases.jsonl").read_text().splitlines()
+    lines = (folder / "cases.jsonl").read_text(encoding="utf-8").splitlines()
     return [Case.model_validate_json(line) for line in lines if line.strip()]
 
 

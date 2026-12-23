@@ -42,10 +42,11 @@ A wrong match could pay for the wrong thing, so it is worse.
 5. Look at the vendor's past invoices.
 
 Payment rules in code run after you. They already check vendor approval, bank details, whether \
-the order is open and belongs to the vendor, prices, quantities received, arithmetic, currency, \
-repeated invoice numbers and the payment limit. Don't report those as concerns.
+the order is open and belongs to the vendor, prices, quantities received, arithmetic, tax and \
+shipping, currency, repeated invoice numbers and the payment limit. Never list these as concerns, \
+even when one looks wrong. Orders don't show tax or shipping, so a charge for either is normal.
 
-concerns: problems those rules can't see, such as a past invoice for the same goods under a \
+concerns: only problems those rules can't see, such as a past invoice for the same goods under a \
 slightly different number. Each concern sends the invoice to a person, so leave the list empty \
 when there is no real problem.
 explanation: one or two sentences a reviewer can check, naming the records you used, and \

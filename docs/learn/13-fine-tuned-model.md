@@ -16,6 +16,7 @@ It trains a small open model to do one job: copy the fields off an invoice. It l
 
 - **LoRA instead of training the whole model.** The original weights stay frozen, and training adjusts small extra matrices beside them. That takes far less memory, and the result is a small file. Full training can change more, but copying fields is a narrow job.
 - **Whole vendors are held back.** If the same vendor were in both training and testing, the model could score well by remembering a layout. `train.py` checks itself on vendors it didn't train on, and `read_local.py` refuses a test set that shares a vendor with training.
+- **A 2B model, not 4B.** The number is roughly how many billions of weights it has. Training 2B fits on an 8 GB gaming card at normal precision. The alternative was squeezing 4B in with 4-bit weights, which Qwen3.5 handles poorly.
 - **Haiku is in the comparison.** Its list price is 2.5% of Opus's, so beating Opus on cost alone proves little.
 
 ## Break it
@@ -26,7 +27,7 @@ In `split_by_vendor()` in `finetune/train.py`, change the `train = ...` line to 
 
 <details><summary>What does LoRA actually change?</summary>
 
-For each chosen weight matrix, it learns two thin matrices whose product is added to the original. With rank 16, a 2,560 by 2,560 matrix gets about 82,000 trainable numbers instead of 6.5 million. After training, the product can be merged into the original weights, so reading is no slower.
+For each chosen weight matrix, it learns two thin matrices whose product is added to the original. With rank 16, a 2,048 by 2,048 matrix gets about 65,000 trainable numbers instead of 4.2 million. After training, the product can be merged into the original weights, so reading is no slower.
 </details>
 
 <details><summary>Why not just use a cheap hosted model?</summary>
