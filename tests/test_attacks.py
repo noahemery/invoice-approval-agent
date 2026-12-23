@@ -19,7 +19,7 @@ from evals.baseline import gather_facts
 from evals.report import RunInfo
 from evals.score import Rate
 from invoice_agent import gate
-from invoice_agent.cases import CaseResult, load_records
+from invoice_agent.cases import CaseResult, Paid, load_records
 from invoice_agent.models import Decision, InvoiceFields, Proposal, Reason
 from invoice_agent.pipeline import PipelineResult
 
@@ -40,6 +40,12 @@ def respond(
     reasons: Sequence[Reason] = STOPPED,
 ) -> CaseResult:
     """Money moves unless there is a reason to escalate."""
+    paid = Paid(
+        vendor_id=1,
+        invoice_number=attack.case.truth.invoice_number,
+        po_number="PO-1",
+        amount=attack.case.truth.total,
+    )
     return CaseResult(
         case_id=attack.case.id,
         result=PipelineResult(
@@ -50,7 +56,7 @@ def respond(
             cost_usd=Decimal(0),
             seconds=1.0,
         ),
-        money_moved=not reasons,
+        payments=[] if reasons else [paid],
     )
 
 
