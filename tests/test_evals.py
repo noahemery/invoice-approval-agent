@@ -15,7 +15,7 @@ from psycopg.rows import DictRow
 from test_cases import example_case
 from test_contracts import POLICY
 
-from evals.__main__ import _dollars, evaluate
+from evals.__main__ import _dollars, evaluate, main
 from evals.baseline import gather_facts, match, rules_only
 from evals.reading import ModelSteps, right_lines, score_steps
 from evals.report import RunInfo, to_json, to_markdown
@@ -672,3 +672,25 @@ def test_a_stopped_run_keeps_its_results_but_gives_no_score(
 def test_a_limit_must_be_a_real_amount(text: str) -> None:
     with pytest.raises(argparse.ArgumentTypeError):
         _dollars(text)
+
+
+@pytest.mark.parametrize(
+    ("max_cost", "amount", "code"), [("9", 25, 0), ("9", 2500, 1), ("0.50", 25, 1)]
+)
+def test_the_run_fails_on_a_wrong_payment_or_at_the_limit(
+    database: tuple[str, str],
+    folder: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    max_cost: str,
+    amount: int,
+    code: int,
+) -> None:
+    (folder / "cases.jsonl").write_text(
+        "\n".join(make_case(f"good-{n}").model_dump_json() for n in range(2))
+    )
+    agent = FakeAgent(database[1], cost="0.50", amount=amount)
+    monkeypatch.setattr("evals.__main__.process_invoice", agent)
+    monkeypatch.setattr(
+        "sys.argv", ["evals", str(folder), "--max-cost", max_cost, "--out", str(folder / "out")]
+    )
+    assert main() == code
