@@ -5,6 +5,8 @@ stops an invoice that gets too expensive, and refuses any reply that didn't
 finish normally.
 """
 
+import logging
+import time
 from decimal import Decimal
 
 from anthropic import AsyncAnthropic, Omit, omit, transform_schema
@@ -12,6 +14,8 @@ from anthropic.types import Message, MessageParam, OutputConfigParam, ToolParam,
 from pydantic import BaseModel
 
 from invoice_agent import settings
+
+logger = logging.getLogger(__name__)
 
 # US dollars per million tokens (input, output), from the Claude price list in December 2026.
 PRICES = {
@@ -53,6 +57,7 @@ class Claude:
         if reply is not None:
             output["format"] = {"type": "json_schema", "schema": transform_schema(reply)}
         tools_or_none: list[ToolParam] | Omit = tools if tools else omit
+        started = time.monotonic()
         message = await self._client.messages.create(
             model=settings.MODEL,
             max_tokens=MAX_TOKENS,
@@ -61,7 +66,17 @@ class Claude:
             tools=tools_or_none,
             output_config=output,
         )
-        self.cost_usd += _cost(message.usage)
+        cost = _cost(message.usage)
+        self.cost_usd += cost
+        logger.info(
+            "%s: %d tokens in, %d out, $%s, %.1f s, %s",
+            settings.MODEL,
+            message.usage.input_tokens,
+            message.usage.output_tokens,
+            cost,
+            time.monotonic() - started,
+            message.stop_reason,
+        )
         if self.cost_usd > MAX_COST_USD:
             raise ModelError(f"this invoice cost more than ${MAX_COST_USD}")
         # Cut off, refused or didn't fit the shape: the content can't be trusted to be complete.

@@ -1,6 +1,7 @@
 """One invoice through the real model. This spends real money: uv run pytest -m live"""
 
 import json
+import logging
 from collections.abc import AsyncIterator, Iterator
 from decimal import Decimal
 
@@ -34,7 +35,10 @@ def shop(database: tuple[str, str]) -> Iterator[Shop]:
         yield Shop(conn)
 
 
-async def test_a_clean_invoice_is_read_and_matched(api: Api, shop: Shop) -> None:
+async def test_a_clean_invoice_is_read_and_matched(
+    api: Api, shop: Shop, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.DEBUG, logger="invoice_agent")
     pdf = one_page_pdf(
         [
             f"ACME{shop.tag.upper()} SUPPLY",
@@ -51,6 +55,7 @@ async def test_a_clean_invoice_is_read_and_matched(api: Api, shop: Shop) -> None
         ]
     )
     result = await process_invoice(pdf, "live.pdf")
+    print(caplog.text)
     print(json.dumps(result.model_dump(mode="json"), indent=1))
     assert result.fields is not None and result.proposal is not None
     assert result.fields.invoice_number == "INV-2041"

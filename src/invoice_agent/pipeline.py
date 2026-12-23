@@ -148,3 +148,4 @@ def _log_failure(step: str, error: BaseException) -> None:
     while isinstance(error, BaseExceptionGroup):  # the MCP client wraps errors in groups
         error = error.exceptions[0]
     logger.warning("%s failed, so the invoice escalates: %s", step, type(error).__name__)
+    logger.debug("details", exc_info=error)  # off unless someone turns it on to investigate
