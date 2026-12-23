@@ -1,0 +1,37 @@
+# Checks everything the Deploy workflow uses, without touching AWS.
+name: Deploy check
+on:
+  pull_request:
+    paths:
+      - deploy/**
+      - src/**
+      - Dockerfile
+      - uv.lock
+      - .github/workflows/deploy*.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: postgresql://invoice_app:local-app@localhost:5432/invoices_test
+      EMULATOR: https://github.com/aws/aws-lambda-runtime-interface-emulator/releases/download/v1.38/aws-lambda-rie
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+      - run: uv run --locked cfn-lint deploy/*.yaml
+      - run: docker compose run --build --rm setup
+      - run: docker build --target lambda --provenance=false --tag invoice-agent:check .
+      - name: Get AWS's Lambda emulator
+        run: |
+          curl --fail --silent --show-error --location --output rie "$EMULATOR"
+          echo "5ccd1df155e92aa3eb055e60fba492afdebf424626a7983b13a39aa5c2b71616  rie" | sha256sum --check
+          chmod +x rie
+      - run: uv run --locked python deploy/check_image.py invoice-agent:check rie

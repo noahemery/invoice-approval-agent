@@ -1,0 +1,55 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Invoice agent, part 2 of 2. The Deploy workflow creates and updates this.
+
+Parameters:
+  ImageUri:
+    Type: String
+  DailyUploadLimit:
+    Type: Number
+    Default: 0
+    MinValue: 0
+    Description: Invoices processed per day for all visitors together. 0 keeps uploads off.
+
+Resources:
+  Function:
+    Type: AWS::Lambda::Function
+    Properties:
+      FunctionName: invoice-agent
+      PackageType: Image
+      Code:
+        ImageUri: !Ref ImageUri
+      Architectures: [x86_64]
+      Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/invoice-agent-function
+      MemorySize: 1024
+      Timeout: 600
+      Environment:
+        Variables:
+          SECRETS_PATH: /invoice-agent
+          DAILY_UPLOAD_LIMIT: !Ref DailyUploadLimit
+
+  Url:
+    Type: AWS::Lambda::Url
+    Properties:
+      TargetFunctionArn: !Ref Function
+      AuthType: NONE  # a public demo; the page enforces the daily limit itself
+
+  # AWS requires both of these for a public address.
+  AllowUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunctionUrl
+      Principal: "*"
+      FunctionUrlAuthType: NONE
+
+  AllowInvokeThroughUrl:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref Function
+      Action: lambda:InvokeFunction
+      Principal: "*"
+      InvokedViaFunctionUrl: true
+
+Outputs:
+  Url:
+    Value: !GetAtt Url.FunctionUrl
