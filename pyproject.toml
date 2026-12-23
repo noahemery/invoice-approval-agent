@@ -49,5 +49,5 @@ strict = true
 packages = ["invoice_agent", "evals", "generator"]
 
 [[tool.mypy.overrides]]
-module = "pypdfium2"  # ships without type information
+module = ["pypdfium2", "pypdfium2.raw"]  # ships without type information
 ignore_missing_imports = true

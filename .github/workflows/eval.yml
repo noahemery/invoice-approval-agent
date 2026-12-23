@@ -1,17 +1,9 @@
 name: Evaluation
+# This spends real money, so it never runs on a push. Start it by hand, or add the label
+# "run-eval" to a pull request.
 on:
-  push:
-    branches: [main]
   pull_request:
-    # Drafts are skipped, so work in progress doesn't spend money on every push.
-    types: [opened, synchronize, reopened, ready_for_review]
-    paths:
-      - src/invoice_agent/**
-      - config/**
-      - data/practice/**
-      - evals/**
-      - uv.lock
-      - .github/workflows/eval.yml
+    types: [labeled]
   workflow_dispatch:
     inputs:
       dataset:
@@ -19,18 +11,27 @@ on:
         type: choice
         options: [practice, heldout]
         default: practice
+      limit:
+        description: How many invoices (60 is the whole held-out set)
+        type: number
+        default: 10
+      model:
+        description: Opus costs about 40 times as much as Haiku
+        type: choice
+        options: [claude-haiku-5-5, claude-opus-5-6]
+        default: claude-haiku-5-5
 
 permissions:
   contents: read
 
 concurrency:
   group: eval-${{ github.ref }}
-  # A newer push replaces a pull request's run. Runs on main always finish.
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  # Another label must not cancel a run that is already paid for.
+  cancel-in-progress: false
 
 jobs:
   evaluate:
-    if: github.event_name != 'pull_request' || !github.event.pull_request.draft
+    if: github.event_name != 'pull_request' || github.event.label.name == 'run-eval'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     services:
@@ -45,9 +46,9 @@ jobs:
     env:
       ADMIN_DATABASE_URL: postgresql://postgres:ci-admin@localhost:5432/invoices_test
       DATABASE_URL: postgresql://invoice_app:ci-app@localhost:5432/invoices_test
-      # All 60 held-out invoices on main, 10 practice ones on a pull request.
-      DATASET: ${{ inputs.dataset || (github.event_name == 'push' && 'heldout' || 'practice') }}
-      LIMIT: ${{ github.event_name == 'pull_request' && '--limit 10' || '' }}
+      DATASET: ${{ inputs.dataset || 'practice' }}
+      LIMIT: ${{ inputs.limit || 10 }}
+      INVOICE_AGENT_MODEL: ${{ inputs.model || 'claude-haiku-5-5' }}
     steps:
       - uses: actions/checkout@v7
       - name: Check that there is something to run
@@ -72,7 +73,7 @@ jobs:
         if: steps.ready.outputs.go
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: uv run python -m evals "data/$DATASET" $LIMIT
+        run: uv run python -m evals "data/$DATASET" --limit "$LIMIT"
       - name: Show the report
         if: always() && steps.ready.outputs.go
         run: "[ ! -f eval-results/report.md ] || cat eval-results/report.md >> \"$GITHUB_STEP_SUMMARY\""
