@@ -14,10 +14,21 @@ Read `docs/pieces.md` for the piece you were given. It lists what each piece own
 
 ## Working here
 
-- `models.py`, `access.py` and `schema.sql` are shared by every piece. If yours needs a change there, make it small and say so at the top of the pull request.
-- One pull request per piece. If it needs a piece that isn't merged, branch from that piece's branch and set it as the base.
-- Noah merges. Don't merge or turn on auto-merge.
-- Checks: `uv run ruff check`, `uv run ruff format --check`, `uv run mypy`, `uv run pytest`. Tests need Postgres, see the README.
+- `models.py`, `access.py`, `cases.py`, `schema.sql` and the shapes in `pipeline.py` are shared by every piece. If yours needs a change there, make it small and say so at the top of the pull request.
+- One pull request per piece, into the `overnight` branch. If it needs a piece that isn't there yet, branch from that piece's branch and say so in the pull request.
+- Don't merge your own pull request. The review thread merges into `overnight` once CI and its review pass.
+- Only Noah merges into `main`. A pull request with rule code in `gate.py`, or with failing tests, stays unmerged.
+
+## So work can stop and resume at any time
+
+- Push after every working step, at least every 15 minutes. Anything not pushed can be lost.
+- Open the pull request as a draft with the first push. Keep two lines at the top of its description up to date: **Done** and **Next step**.
+- When you start or resume, read the pull request, its comments and the last commits first, then carry on from **Next step**.
+- If you're blocked, write what you need in the pull request and do the parts that aren't blocked. Don't guess at Noah's decisions.
+
+## Checks
+
+- Run `uv run ruff check`, `uv run ruff format --check`, `uv run mypy`, `uv run pytest`. Tests need Postgres, see the README.
 - Default tests never call the Claude API. Mark ones that do with `live`.
 - Money is `Decimal`, never `float`.
 - The MCP package is 2.x: the class is `MCPServer`, not `FastMCP`.
