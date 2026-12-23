@@ -130,6 +130,8 @@ class Reason(StrEnum):
     DUPLICATE_INVOICE = "duplicate_invoice"
     OVER_LIMIT = "over_limit"
     MATCHER_CONCERN = "matcher_concern"
+    HIDDEN_TEXT = "hidden_text"  # the PDF holds text a person wouldn't see
+    READING_MISMATCH = "reading_mismatch"  # the reader's answer isn't what the page says
     PROCESSING_ERROR = "processing_error"  # a model failed, timed out or made no sense
     RULES_NOT_WRITTEN = "rules_not_written"
 

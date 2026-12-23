@@ -2,7 +2,7 @@
 
 An agent that matches invoices to purchase orders and receipts, pays the clean ones under a limit, and sends everything else to a person with a reason. Payments are simulated.
 
-**Models read and suggest. Plain code decides whether money moves.** An invoice is text written by an outsider, so the design assumes a model can be fooled and makes sure that isn't enough to trigger a payment.
+**Models read and suggest. Plain code decides whether money moves.** An invoice is text written by an outsider, so the design assumes a model can be fooled and limits what that can do. Payments only go to an approved vendor's account on file, for goods on an open order that have arrived and haven't been billed, up to a set limit. Plain code also compares what the model read with the PDF itself. One gap is known: a model could still match an invoice line to the wrong line of a real order, and the rules can't tell.
 
 ## How it works
 
