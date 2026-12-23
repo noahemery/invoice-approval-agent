@@ -157,6 +157,26 @@ def test_a_hand_made_invoice_replaces_its_stand_in(tmp_path: Path) -> None:
     assert (tmp_path / case.pdf).read_bytes() == b"%PDF my own"
 
 
+@pytest.mark.parametrize("prints_order", [True, False])
+def test_a_hand_made_invoice_is_not_scored_by_its_stand_ins_lines(
+    tmp_path: Path, prints_order: bool
+) -> None:
+    """Its lines can be in another order, and it may leave out the order number."""
+    answer = start_hand_made(HELDOUT, tmp_path, "h-051")
+    made = json.loads(answer.read_text())
+    order = made["truth"]["po_number"]
+    made["truth"]["lines"].reverse()
+    if not prints_order:
+        made["truth"]["po_number"] = None
+    answer.write_text(json.dumps(made))
+    (tmp_path / "hand" / "h-051.pdf").write_bytes(b"%PDF my own")
+    write_set(HELDOUT, tmp_path)
+
+    case = next(case for case in load_cases(tmp_path) if case.id == "h-051")
+    assert case.right_lines is None
+    assert case.pays_order == (None if prints_order else order)
+
+
 def test_only_stand_ins_can_be_replaced(tmp_path: Path) -> None:
     with pytest.raises(ValueError, match="isn't a stand-in"):
         start_hand_made(HELDOUT, tmp_path, "h-001")
