@@ -97,6 +97,11 @@ def load_records(conn: psycopg.Connection[DictRow], records: Records) -> None:
     if not conn.info.dbname.endswith("_test"):
         raise ValueError("load_records empties the database, so its name must end in _test")
     conn.execute("TRUNCATE vendors, purchase_orders, invoices CASCADE")
+    insert_records(conn, records)
+
+
+def insert_records(conn: psycopg.Connection[DictRow], records: Records) -> None:
+    """Add these records to a database that doesn't have them yet. Needs the database owner."""
     for vendor in records.vendors:
         conn.execute(
             "INSERT INTO vendors (id, name, bank_account, approved) "
