@@ -1,25 +1,36 @@
-"""Run it with: uv run --env-file .env python -m evals data/practice --limit 10"""
+"""Start the server first: uv run --env-file .env invoice-agent serve
+
+Then, in another terminal: uv run --env-file .env python -m evals data/practice --limit 10
+"""
 
 import argparse
 import logging
 import subprocess
 import sys
 from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from evals.baseline import rules_only
-from evals.report import RunInfo, to_json, to_markdown
-from evals.run import Process, pick, run_cases
-from evals.score import Attempt, Score, check_answers, score
+from evals.report import RunInfo, stopped_early, to_json, to_markdown
+from evals.run import DEFAULT_MAX_COST, CostLimitReached, Process, pick, run_cases
+from evals.score import Attempt, Score, Verdict, check_answers, judge, score
 from invoice_agent import db, settings
-from invoice_agent.cases import load_cases
+from invoice_agent.cases import CaseResult, load_cases
 from invoice_agent.pipeline import process_invoice
 from invoice_agent.policy import load_policy
 
 ROOT = Path(__file__).parents[1]
 
 
-def evaluate(folder: Path, limit: int | None, out: Path, process: Process) -> Score:
+def evaluate(
+    folder: Path,
+    limit: int | None,
+    out: Path,
+    process: Process,
+    max_cost: Decimal = DEFAULT_MAX_COST,
+) -> Score | None:
+    """Writes the report and returns the score, or None if the run hit its cost limit."""
     cases = pick(load_cases(folder), limit)
     if not cases:
         raise ValueError(f"{folder} has no cases")
@@ -27,17 +38,26 @@ def evaluate(folder: Path, limit: int | None, out: Path, process: Process) -> Sc
     admin_url = settings.admin_database_url()
     db.set_up(admin_url, settings.app_database_url())
     now = datetime.now(UTC)
-    results = run_cases(folder, cases, process, admin_url)
-
-    policy = load_policy(ROOT / "config" / "policy.toml")
-    read = {r.case_id: r.result.fields for r in results}
-    agent = score(cases, [Attempt.from_result(r) for r in results])
-    plain = score(cases, [rules_only(c, read[c.id], policy) for c in cases])
-
     info = RunInfo(dataset=folder.name, model=settings.MODEL, commit=_commit(), at=now)
     out.mkdir(parents=True, exist_ok=True)
-    # Every raw answer is kept, so any number in the report can be checked by hand.
-    (out / "results.jsonl").write_text("".join(r.model_dump_json() + "\n" for r in results))
+    try:
+        results = run_cases(folder, cases, process, admin_url, max_cost=max_cost)
+    except CostLimitReached as stop:
+        _save_results(out, stop.results)
+        done = zip(cases, stop.results, strict=False)
+        verdicts = [judge(case, Attempt.from_result(result)) for case, result in done]
+        wrong = verdicts.count(Verdict.PAID_BAD_INVOICE) + verdicts.count(Verdict.PAID_WRONGLY)
+        page, data = stopped_early(info, str(stop), wrong)
+        (out / "report.md").write_text(page)
+        (out / "report.json").write_text(data)
+        return None
+    _save_results(out, results)
+
+    policy = load_policy(ROOT / "config" / "policy.toml")
+    by_id = {r.case_id: r for r in results}
+    agent = score(cases, [Attempt.from_result(r) for r in results])
+    plain = score(cases, [rules_only(c, by_id[c.id], policy) for c in cases])
+
     (out / "report.json").write_text(to_json(info, agent, plain))
     (out / "report.md").write_text(to_markdown(info, agent, plain))
     return agent
@@ -48,13 +68,35 @@ def main() -> int:
     parser.add_argument("folder", type=Path, help="a set of cases, such as data/practice")
     parser.add_argument("--limit", type=int, help="run only this many, half of each kind")
     parser.add_argument("--out", type=Path, default=Path("eval-results"))
+    parser.add_argument(
+        "--max-cost",
+        type=_dollars,
+        default=DEFAULT_MAX_COST,
+        help="stop without a score once this many dollars are spent (default: %(default)s)",
+    )
     args = parser.parse_args()
     logging.basicConfig(level=logging.WARNING)
 
-    agent = evaluate(args.folder, args.limit, args.out, process_invoice)
+    agent = evaluate(args.folder, args.limit, args.out, process_invoice, args.max_cost)
     print((args.out / "report.md").read_text())
     # One wrong payment fails the run. Lower accuracy is for a person to judge.
-    return 1 if agent.wrong_payments else 0
+    # So does stopping at the cost limit, because then there is no score.
+    return 1 if agent is None or agent.wrong_payments else 0
+
+
+def _save_results(out: Path, results: list[CaseResult]) -> None:
+    """Every raw answer is kept, so any number in the report can be checked by hand."""
+    (out / "results.jsonl").write_text("".join(r.model_dump_json() + "\n" for r in results))
+
+
+def _dollars(text: str) -> Decimal:
+    try:
+        amount = Decimal(text)
+    except InvalidOperation:
+        amount = Decimal(0)
+    if not amount.is_finite() or amount <= 0:
+        raise argparse.ArgumentTypeError(f"{text!r} is not an amount above 0")
+    return amount
 
 
 def _commit() -> str:

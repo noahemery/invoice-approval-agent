@@ -22,7 +22,7 @@ Quantity = Annotated[Decimal, Field(gt=0, max_digits=14, decimal_places=3)]
 
 
 class Shape(BaseModel):
-    model_config = ConfigDict(extra="forbid", frozen=True)
+    model_config = ConfigDict(extra="forbid", frozen=True, hide_input_in_errors=True)
 
 
 # What the reader returns ----------------------------------------------------

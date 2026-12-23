@@ -1,4 +1,4 @@
-"""The rules-only comparison: the same reader and gate, but no AI matcher.
+"""The rules-only comparison: the same reader, page check and gate, but no AI matcher.
 
 It matches only when names and descriptions are the same apart from capitals, spaces
 and punctuation. The gap between its score and the agent's is what the matcher adds.
@@ -10,7 +10,7 @@ from decimal import Decimal
 
 from evals.score import Attempt, invoice_key
 from invoice_agent import gate
-from invoice_agent.cases import Case, Paid, Records
+from invoice_agent.cases import Case, CaseResult, Paid, Records
 from invoice_agent.models import (
     Decision,
     GateFacts,
@@ -20,6 +20,9 @@ from invoice_agent.models import (
     Reason,
 )
 from invoice_agent.policy import Policy
+
+# Only the page check gives these reasons. The gate never sees the PDF.
+PAGE_CHECK = {Reason.HIDDEN_TEXT, Reason.READING_MISMATCH}
 
 
 def match(invoice: InvoiceFields, records: Records) -> Proposal:
@@ -88,14 +91,18 @@ def gather_facts(
     )
 
 
-def rules_only(case: Case, read: InvoiceFields | None, policy: Policy) -> Attempt:
+def rules_only(case: Case, agent: CaseResult, policy: Policy) -> Attempt:
     """What would have happened to the same reading of the invoice without the matcher.
 
     Nothing is really paid here, so the payment is the one the gate would have
     allowed. Cost and time are zero because the reading is already counted in the agent's run.
     """
     payments: list[Paid] = []
-    if read is None:
+    read = agent.result.fields
+    if stopped := [r for r in agent.result.decision.reasons if r in PAGE_CHECK]:
+        # Plain code stopped this one before the matcher ran, so the matcher gets no credit.
+        decision = Decision.from_reasons(stopped)
+    elif read is None:
         decision = Decision.from_reasons([Reason.PROCESSING_ERROR])
     else:
         proposal = match(read, case.records)
