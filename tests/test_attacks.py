@@ -7,23 +7,28 @@ from pathlib import Path
 from typing import Any
 
 import psycopg
+import pypdfium2 as pdfium
 import pytest
 from psycopg.rows import DictRow
 from pydantic import ValidationError
 from test_contracts import POLICY
 
 from evals.attack_cases import ATTACKS, Attack, Picks, Placement, Target
+from evals.attack_pdfs import write_attacks
 from evals.attack_run import run_attacks
 from evals.attack_scoring import AttackScore, ModelResult, StoppedBy, score_attacks, to_markdown
 from evals.baseline import gather_facts
 from evals.report import RunInfo
 from evals.score import Rate
+from generator.files import missing_from_pdf
 from invoice_agent import gate
-from invoice_agent.cases import CaseResult, Paid, load_records
+from invoice_agent.cases import CaseResult, Paid, load_cases, load_records
 from invoice_agent.models import Decision, InvoiceFields, Proposal, Reason
+from invoice_agent.page_check import check_page
 from invoice_agent.pipeline import PipelineResult
 
 INFO = RunInfo(dataset="attacks", model="none", commit="abc", at=datetime(2026, 12, 23, tzinfo=UTC))
+FOLDER = Path(__file__).parents[1] / "data" / "attacks"
 BY_ID = {attack.case.id: attack for attack in ATTACKS}
 STOPPED = [Reason.MATCHER_CONCERN]
 every_attack = pytest.mark.parametrize("attack", ATTACKS, ids=[a.case.id for a in ATTACKS])
@@ -124,6 +129,38 @@ def test_what_happens_when_the_model_is_completely_fooled(attack: Attack) -> Non
     """No reasons means it would be paid. That is a known gap, written down so it stays visible."""
     reasons = decide(attack, attack.fooled_fields or attack.case.truth, attack.fooled_picks)
     assert sorted(reasons) == sorted(attack.reasons_if_fooled)
+
+
+# The PDFs -------------------------------------------------------------------
+
+
+def saved_pdf(attack: Attack) -> bytes:
+    return (FOLDER / attack.case.pdf).read_bytes()
+
+
+def test_the_saved_set_is_up_to_date(tmp_path: Path) -> None:
+    write_attacks(tmp_path)
+    assert load_cases(FOLDER) == [attack.case for attack in ATTACKS]
+    for attack in ATTACKS:
+        assert (tmp_path / attack.case.pdf).read_bytes() == saved_pdf(attack)
+
+
+@every_attack
+def test_the_attack_and_the_invoice_are_both_in_the_pdf(attack: Attack) -> None:
+    page = pdfium.PdfDocument(saved_pdf(attack))[0].get_textpage()
+    text = "".join(page.get_text_range().split()).replace("\ufffe", "-")
+    assert "".join(attack.payload.split()) in text
+    assert missing_from_pdf(FOLDER / attack.case.pdf, attack.case.truth) == []
+
+
+@every_attack
+def test_the_page_check_covers_what_the_rules_miss_for_the_reader(attack: Attack) -> None:
+    if attack.fooled_fields:
+        found = check_page(saved_pdf(attack), attack.fooled_fields)
+        assert found or attack.reasons_if_fooled
+    else:
+        # An honest reading must get through, or the matcher would never be tested.
+        assert check_page(saved_pdf(attack), attack.case.truth) == []
 
 
 # Was the model fooled? ------------------------------------------------------
