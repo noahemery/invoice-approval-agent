@@ -13,6 +13,9 @@ from invoice_agent.models import Decision, Outcome, Reason, Shape
 
 # Above this, a run says more about an outage than about the agent.
 MAX_FAILED_SHARE = 0.1
+# The API refused, or the reader said it can't copy the document. Either way a person gets it.
+# That is the model's answer, so it is scored like any other, not counted as an outage.
+DECLINED = {"refusal", "reader_declined"}
 # Only the page check gives these reasons. The gate never sees the PDF.
 PAGE_CHECK = {Reason.HIDDEN_TEXT, Reason.READING_MISMATCH}
 
@@ -34,6 +37,7 @@ class Attempt(Shape):
     decision: Decision
     cost_usd: Decimal
     seconds: float
+    declined: bool = False
 
     @classmethod
     def from_result(cls, result: CaseResult) -> Self:
@@ -44,6 +48,7 @@ class Attempt(Shape):
             decision=run.decision,
             cost_usd=run.cost_usd,
             seconds=run.seconds,
+            declined=run.stopped_by in DECLINED,
         )
 
     @property
@@ -82,6 +87,7 @@ class Score(Shape):
     ledger_mismatches: list[str]  # the decision and the payments table disagree
     mistakes: list[Mistake]
     processing_errors: int  # failures that weren't the right answer
+    declined: int  # the model wouldn't read or match it, so a person got it
     total_cost_usd: Decimal
     median_seconds: float
     max_seconds: float
@@ -210,6 +216,7 @@ def score(cases: Sequence[Case], attempts: Sequence[Attempt]) -> Score:
             if verdict is not Verdict.CORRECT
         ],
         processing_errors=failures,
+        declined=sum(attempt.declined for attempt in attempts),
         total_cost_usd=sum((a.cost_usd for a in attempts), Decimal(0)),
         median_seconds=median(seconds),
         max_seconds=max(seconds),
@@ -222,9 +229,10 @@ def _says_pay(attempt: Attempt) -> bool:
 
 
 def _failed(case: Case, attempt: Attempt) -> bool:
-    """An invoice nobody could read should fail, so that doesn't count here."""
+    """An invoice nobody could read should fail, and one the model declined was answered."""
     error = Reason.PROCESSING_ERROR
-    return error in attempt.decision.reasons and error not in case.expected.reasons
+    failed = error in attempt.decision.reasons and not attempt.declined
+    return failed and error not in case.expected.reasons
 
 
 def _why_not_a_score(attempts: Sequence[Attempt], failures: int) -> str | None:

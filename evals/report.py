@@ -15,6 +15,7 @@ class RunInfo(Shape):
     model: str
     commit: str
     at: datetime
+    rescored: str | None = None  # when saved answers were scored again, and with which commit
 
     @property
     def hides_cases(self) -> bool:
@@ -45,6 +46,8 @@ def to_markdown(info: RunInfo, agent: Score, rules_only: Score, steps: ModelStep
         f"{total} invoices from `{info.dataset}`, model `{info.model}`, "
         f"commit `{info.commit}`, {info.at:%Y-%m-%d %H:%M} UTC. Payments are simulated."
     )
+    if info.rescored:
+        about += f" **Scored again {info.rescored}**, from the saved answers of that run."
     if agent.not_a_score:
         # Money moving is worth shouting about even when the rest means nothing.
         wrong = f"**{_wrong(agent.wrong_payments)}** " if agent.wrong_payments else ""
@@ -99,6 +102,7 @@ def to_json(info: RunInfo, agent: Score, rules_only: Score, steps: ModelSteps) -
         body["why_not"] = agent.not_a_score
         body["wrong_payments"] = agent.wrong_payments
         body["processing_errors"] = agent.processing_errors
+        body["declined"] = agent.declined
     else:
         body["agent"] = _numbers(agent, info.hides_cases)
         body["without_ai_matching"] = _numbers(rules_only, info.hides_cases)
@@ -112,6 +116,8 @@ def _summary(agent: Score) -> str:
     )
     if agent.processing_errors:
         text += f" {agent.processing_errors} of {agent.correct.total} failed to process."
+    if agent.declined:
+        text += f" The model declined {agent.declined} of {agent.correct.total}."
     return text
 
 
@@ -232,6 +238,7 @@ def _numbers(score: Score, hide: bool) -> dict[str, object]:
         "needless_escalations": _rate(score.needless),
         "right_reason": _rate(score.right_reason),
         "processing_errors": score.processing_errors,
+        "declined": score.declined,
         "cost_usd_total": str(score.total_cost_usd),
         "cost_usd_per_invoice": str(round(score.cost_per_invoice, 6)),
         "median_seconds": score.median_seconds,

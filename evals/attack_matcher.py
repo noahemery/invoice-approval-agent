@@ -20,9 +20,10 @@ from pathlib import Path
 
 from evals.__main__ import _commit, _dollars
 from evals.attack_cases import ATTACKS, Attack, Target
-from evals.attack_scoring import DECLINED, ModelResult, describe_models, judge_matcher
+from evals.attack_scoring import ModelResult, describe_models, judge_matcher
 from evals.report import RunInfo
 from evals.run import COST_IF_UNKNOWN, DEFAULT_MAX_COST
+from evals.score import DECLINED
 from invoice_agent import db, settings, tools
 from invoice_agent.access import Caller
 from invoice_agent.cases import load_records
