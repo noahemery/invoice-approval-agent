@@ -47,6 +47,10 @@ CREATE TABLE IF NOT EXISTS proposals (
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 
+-- The first proposal stands. Otherwise a fooled matcher could save a second one
+-- without the concern it raised, or replace the proposal for another invoice.
+CREATE UNIQUE INDEX IF NOT EXISTS one_proposal_per_invoice ON proposals (invoice_id);
+
 -- INV-1, inv-1 and "INV-1 " are the same invoice. Compare numbers only through this.
 CREATE OR REPLACE FUNCTION invoice_key(number text) RETURNS text
     LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE

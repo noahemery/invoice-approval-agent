@@ -8,9 +8,10 @@ Each request passes three checks before a tool runs:
 
 import hashlib
 import hmac
+import inspect
 import logging
 import math
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
 from typing import Annotated, Any
@@ -25,6 +26,7 @@ from mcp.server.auth.settings import AuthSettings
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp_types import (
     INTERNAL_ERROR,
+    INVALID_PARAMS,
     INVALID_REQUEST,
     CallToolRequestParams,
     CallToolResult,
@@ -90,9 +92,10 @@ def _current_caller() -> Caller:
 class Guard(MethodMiddleware):
     """Wraps every tool call, so a new tool can't skip the permission check or the log."""
 
-    def __init__(self, database_url: str, secrets: list[str]) -> None:
+    def __init__(self, database_url: str, secrets: list[str], inputs: dict[str, set[str]]) -> None:
         self._database_url = database_url
         self._secrets = secrets
+        self._inputs = inputs  # tool name -> the inputs it takes
 
     async def on_list_tools(
         self,
@@ -125,6 +128,10 @@ class Guard(MethodMiddleware):
 
             current = _connection.set(conn)
             try:
+                # The SDK ignores an input the tool doesn't have. Say no instead, so nobody
+                # believes that something like force=True did anything.
+                if extra := set(params.arguments or {}) - self._inputs.get(params.name, set()):
+                    raise MCPError(INVALID_PARAMS, f"Unknown inputs: {sorted(extra)}")
                 result = await call_next(ctx, params)
             except Exception as error:
                 await to_thread.run_sync(conn.rollback)
@@ -170,19 +177,19 @@ class Guard(MethodMiddleware):
 
         try:
             await to_thread.run_sync(write)
-        except psycopg.Error as error:
+        except Exception as error:
             raise _not_logged() from error
 
     def _clean(self, value: Any) -> Any:
-        """Remove tokens, and characters Postgres can't store.
+        """Remove tokens, and values Postgres can't store.
 
-        Otherwise a refused caller could stay out of the log by sending one of those characters.
+        Otherwise a refused caller could stay out of the log by sending one of those values.
         """
         match value:
             case str():
                 for secret in self._secrets:
                     value = value.replace(secret, "[token removed]")
-                return value.replace("\0", "\ufffd").encode(errors="replace").decode()
+                return value.replace("\0", "\ufffd")
             case float() if not math.isfinite(value):
                 return str(value)
             case dict():
@@ -221,12 +228,13 @@ def _invoice_id(source: Any) -> int | None:
 def _database() -> Iterator[records.Conn]:
     try:
         yield _connection.get()
-    except records.RecordNotFound as missing:
-        raise ToolError(str(missing)) from missing
+    except records.RecordProblem as problem:
+        raise ToolError(str(problem)) from problem
 
 
 def build_server(database_url: str, tokens: Mapping[Caller, str], policy: Policy) -> MCPServer:
     """Every tool here must be listed in `access.TOOL_SCOPES`, or nobody can call it."""
+    inputs: dict[str, set[str]] = {}
     server = MCPServer(
         "invoice-records",
         token_verifier=CallerTokens(tokens),
@@ -236,16 +244,20 @@ def build_server(database_url: str, tokens: Mapping[Caller, str], policy: Policy
             resource_server_url=None,
             required_scopes=[],
         ),
-        middleware=[Guard(database_url, list(tokens.values()))],
+        middleware=[Guard(database_url, list(tokens.values()), inputs)],
     )
 
-    @server.tool()
+    def tool[**P, R](function: Callable[P, R]) -> Callable[P, R]:
+        inputs[function.__name__] = set(inspect.signature(function).parameters)
+        return server.tool()(function)
+
+    @tool
     def save_invoice(source_file: str, fields: InvoiceFields | None) -> records.SavedInvoice:
         """Save what the reader returned, or null if reading failed. It can't be changed later."""
         with _database() as conn:
             return records.save_invoice(conn, source_file, fields)
 
-    @server.tool()
+    @tool
     def find_vendors(name: str) -> list[records.VendorMatch]:
         """Find vendors whose name shares a word with this one, best match first.
 
@@ -254,13 +266,13 @@ def build_server(database_url: str, tokens: Mapping[Caller, str], policy: Policy
         with _database() as conn:
             return records.find_vendors(conn, name)
 
-    @server.tool()
+    @tool
     def get_purchase_order(po_number: str) -> PurchaseOrder:
         """Get one purchase order and its lines by its exact number."""
         with _database() as conn:
             return records.get_purchase_order(conn, po_number)
 
-    @server.tool()
+    @tool
     def search_purchase_orders(vendor_id: int, description: str = "") -> list[PurchaseOrder]:
         """List up to 20 of a vendor's purchase orders, for when an invoice has no order number.
 
@@ -269,7 +281,7 @@ def build_server(database_url: str, tokens: Mapping[Caller, str], policy: Policy
         with _database() as conn:
             return records.search_purchase_orders(conn, vendor_id, description)
 
-    @server.tool()
+    @tool
     def get_receipts(po_number: str) -> list[records.ReceivedLine]:
         """List what was delivered for a purchase order. One order line can arrive in several parts.
 
@@ -278,25 +290,25 @@ def build_server(database_url: str, tokens: Mapping[Caller, str], policy: Policy
         with _database() as conn:
             return records.get_receipts(conn, po_number)
 
-    @server.tool()
+    @tool
     def get_past_invoices(vendor_id: int) -> list[records.PaidInvoice]:
         """List a vendor's 20 most recently paid invoices, newest first, to spot duplicates."""
         with _database() as conn:
             return records.get_past_invoices(conn, vendor_id)
 
-    @server.tool()
+    @tool
     def save_proposal(invoice_id: int, proposal: Proposal) -> records.SavedProposal:
-        """Save the suggested match for an invoice. The newest proposal is the one that counts."""
+        """Save the suggested match for an invoice. It can only be done once per invoice."""
         with _database() as conn:
             return records.save_proposal(conn, invoice_id, proposal)
 
-    @server.tool()
+    @tool
     def execute_payment(invoice_id: int) -> records.InvoiceResult:
         """Run the payment rules on fresh records, then pay the invoice or escalate it."""
         with _database() as conn:
             return records.execute_payment(conn, invoice_id, policy)
 
-    @server.tool()
+    @tool
     def escalate_invoice(
         invoice_id: int, reasons: Annotated[list[Reason], Field(min_length=1)]
     ) -> records.InvoiceResult:
