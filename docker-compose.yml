@@ -4,10 +4,10 @@ services:
     image: postgres:17-alpine
     environment:
       POSTGRES_PASSWORD: local-admin
-      POSTGRES_DB: invoices
+      POSTGRES_DB: invoices_test
     ports: ["127.0.0.1:5432:5432"]
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d invoices"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d invoices_test"]
       interval: 2s
       retries: 30
 
@@ -15,7 +15,7 @@ services:
     build: .
     command: ["invoice-agent", "setup-db"]
     environment:
-      ADMIN_DATABASE_URL: postgresql://postgres:local-admin@db:5432/invoices
-      DATABASE_URL: postgresql://invoice_app:local-app@db:5432/invoices
+      ADMIN_DATABASE_URL: postgresql://postgres:local-admin@db:5432/invoices_test
+      DATABASE_URL: postgresql://invoice_app:local-app@db:5432/invoices_test
     depends_on:
       db: { condition: service_healthy }
