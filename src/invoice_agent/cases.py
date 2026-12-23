@@ -108,6 +108,12 @@ def insert_records(conn: psycopg.Connection[DictRow], records: Records) -> None:
             "OVERRIDING SYSTEM VALUE VALUES (%s, %s, %s, %s)",
             [vendor.id, vendor.name, vendor.bank_account, vendor.approved],
         )
+    # Ids given by hand don't move the counter, so the next new vendor would clash with one.
+    # It only goes up, because a rollback brings old vendors back but not the counter.
+    conn.execute(
+        "SELECT setval('vendors_id_seq', greatest(max(vendors.id), max(last_value))) "
+        "FROM vendors_id_seq LEFT JOIN vendors ON true"
+    )
     for order in records.purchase_orders:
         conn.execute(
             "INSERT INTO purchase_orders (po_number, vendor_id, status) VALUES (%s, %s, %s)",
