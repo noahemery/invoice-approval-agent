@@ -125,5 +125,6 @@ async def read_invoice(claude: Claude, pdf: bytes) -> InvoiceFields:
     )
     reply = ReaderReply.model_validate_json(last_text(message))
     if reply.invoice is None or reply.problem:
+        claude.stopped_by = "reader_declined"
         raise ModelError("the reader could not copy this document faithfully")
     return InvoiceFields.model_validate(reply.invoice.model_dump())

@@ -20,10 +20,18 @@ from trl import SFTConfig, SFTTrainer
 
 from invoice_agent.cases import Case, load_cases
 
-BASE_MODEL = "Qwen/Qwen3.5-4B"
+BASE_MODEL = "Qwen/Qwen3.5-2B"  # the largest one that trains on an 8 GB card
 NEVER_TRAIN_ON = {"heldout", "practice", "attacks"}
 RUN_FILE = "run.json"
 COMPANY_ENDINGS = {"and", "co", "company", "corp", "corporation", "inc", "llc", "ltd"}
+
+
+def require_gpu(cpu_is_fine: bool) -> None:
+    """Without this, a wrong driver or package would mean days of slow work and no error."""
+    if not torch.cuda.is_available() and not cpu_is_fine:
+        raise SystemExit(
+            "PyTorch can't find an NVIDIA GPU. See the setup steps in finetune/README.md."
+        )
 
 
 def pick_dtype() -> torch.dtype:
@@ -85,6 +93,7 @@ def build_examples(
 
 
 def train(args: argparse.Namespace) -> None:
+    require_gpu(args.cpu)
     cases = load_training_cases(args.data)
     if args.limit:
         cases = cases[: args.limit]
@@ -113,6 +122,7 @@ def train(args: argparse.Namespace) -> None:
             learning_rate=args.learning_rate,
             per_device_train_batch_size=args.batch_size,
             per_device_eval_batch_size=args.batch_size,
+            gradient_accumulation_steps=args.accumulate,
             max_length=None,  # lengths were checked above
             bf16=pick_dtype() is torch.bfloat16,
             # Keep the epoch that did best on the vendors held back.
@@ -128,6 +138,8 @@ def train(args: argparse.Namespace) -> None:
     )
     started = time.perf_counter()
     trainer.train(resume_from_checkpoint=args.resume)
+    seconds = time.perf_counter() - started
+    peak_gb = torch.cuda.max_memory_reserved() / 1024**3 if torch.cuda.is_available() else 0.0
     trainer.save_model(str(args.out))
     tokenizer.save_pretrained(str(args.out))
     (args.out / RUN_FILE).write_text(
@@ -139,14 +151,17 @@ def train(args: argparse.Namespace) -> None:
                 "check_cases": len(check_cases),
                 # The reading script uses this to refuse a test set the model has seen vendors from.
                 "vendors": sorted({case.truth.vendor_name for case in cases}),
-                "seconds_this_session": round(time.perf_counter() - started),
+                "seconds_this_session": round(seconds),
+                "peak_gpu_gb": round(peak_gb, 1),
                 "resumed": args.resume,
                 "log": trainer.state.log_history,
             },
             indent=2,
-        )
+        ),
+        encoding="utf-8",
     )
     print(f"Saved the adapter to {args.out}")
+    print(f"Took {seconds / 60:.1f} minutes and used up to {peak_gb:.1f} GB of GPU memory")
 
 
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
@@ -157,12 +172,14 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--limit", type=int, help="use only the first N invoices, for a trial run")
     parser.add_argument("--epochs", type=float, default=3)
     parser.add_argument("--learning-rate", type=float, default=1e-4)
-    parser.add_argument("--batch-size", type=int, default=4)
+    parser.add_argument("--batch-size", type=int, default=1, help="invoices on the GPU at once")
+    parser.add_argument("--accumulate", type=int, default=4, help="batches per weight update")
     parser.add_argument("--rank", type=int, default=16, help="size of the adapter")
     parser.add_argument("--max-tokens", type=int, default=4096)
     parser.add_argument("--check-share", type=float, default=0.05, help="vendors held back")
     parser.add_argument("--seed", type=int, default=13)
     parser.add_argument("--resume", action="store_true", help="carry on from the last checkpoint")
+    parser.add_argument("--cpu", action="store_true", help="run without a GPU, for tests")
     return parser.parse_args(argv)
 
 

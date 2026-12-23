@@ -298,3 +298,61 @@ async def test_the_log_names_the_bad_fields_but_not_what_the_invoice_said(
     assert "matching failed" in caplog.text and "ValidationError" in caplog.text
     assert "vendor_id: int_parsing" in caplog.text and "reply: extra_forbidden" in caplog.text
     assert "private" not in caplog.text
+
+
+@pytest.mark.parametrize("stop", ["refusal", "max_tokens", "schema_enforcement_failed"])
+@pytest.mark.parametrize("step", ["reading", "matching"])
+async def test_the_result_and_the_log_say_why_a_reply_stopped_early(
+    api: Api,
+    shop: Shop,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+    step: str,
+    stop: str,
+) -> None:
+    """The replies are complete, so only the stop reason keeps them from being used."""
+    caplog.set_level(logging.WARNING, logger="invoice_agent")
+    replies = [reading(shop)] if step == "reading" else [reading(shop), matching(shop)]
+    replies[-1] = message(*replies[-1].json()["content"], stop_reason=stop)
+    result = await run(monkeypatch, page(shop), *replies)
+    assert result.stopped_by == stop
+    assert result.decision == PROCESSING_ERROR
+    assert (result.fields is None) == (step == "reading") and result.proposal is None
+    assert f"{step} failed" in caplog.text and stop in caplog.text
+    assert shop.payments() == []
+
+
+async def test_a_reader_that_declines_is_told_apart_and_its_words_stay_out_of_the_log(
+    api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO, logger="invoice_agent")
+    declined = message(text({"invoice": None, "problem": "private words"}))
+    result = await run(monkeypatch, page(shop), declined)
+    assert result.stopped_by == "reader_declined"
+    assert result.fields is None and result.decision == PROCESSING_ERROR
+    assert "private" not in caplog.text
+
+
+@pytest.mark.parametrize("failure", [message(text("{}")), httpx2.ConnectError("offline")])
+async def test_other_failures_have_no_stop_reason(
+    api: Api,
+    shop: Shop,
+    monkeypatch: pytest.MonkeyPatch,
+    failure: httpx2.Response | Exception,
+) -> None:
+    result = await run(monkeypatch, page(shop), failure)
+    assert result.stopped_by is None and result.decision == PROCESSING_ERROR
+
+
+async def test_the_log_leaves_out_the_text_of_an_unexpected_error(
+    api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def crash(pdf: bytes, fields: object) -> None:
+        raise ValueError("private words")
+
+    caplog.set_level(logging.INFO, logger="invoice_agent")
+    monkeypatch.setattr(pipeline, "check_page", crash)
+    result = await run(monkeypatch, page(shop), reading(shop))
+    assert result.decision == PROCESSING_ERROR
+    assert "checking the page failed" in caplog.text and "ValueError" in caplog.text
+    assert "private" not in caplog.text

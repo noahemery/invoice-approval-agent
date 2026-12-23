@@ -32,15 +32,19 @@ MAX_TOKENS = 16_000
 
 
 class ModelError(Exception):
-    """Claude replied, but not with something we can use."""
+    """Claude replied, but not with something we can use.
+
+    The message is logged, so never put words from a reply or an invoice in it.
+    """
 
 
 class Claude:
-    """The calls made for one invoice, and what they have cost so far."""
+    """The calls made for one invoice, what they have cost so far, and what ended them early."""
 
     def __init__(self, client: AsyncAnthropic) -> None:
         self._client = client
         self.cost_usd = Decimal(0)
+        self.stopped_by: str | None = None
 
     async def ask(
         self,
@@ -81,6 +85,7 @@ class Claude:
             raise ModelError(f"this invoice cost more than ${MAX_COST_USD}")
         # Cut off, refused or didn't fit the shape: the content can't be trusted to be complete.
         if message.stop_reason not in ("end_turn", "tool_use"):
+            self.stopped_by = message.stop_reason
             raise ModelError(f"stopped early: {message.stop_reason}")
         return message
 

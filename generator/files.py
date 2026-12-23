@@ -35,15 +35,17 @@ def write_set(catalog: Catalog, folder: Path) -> None:
         cases.append(case)
         reasons_why[case.id] = why
     lines = [case.model_dump_json() + "\n" for case in cases]
-    (folder / "cases.jsonl").write_text("".join(lines))
-    (folder / "why.json").write_text(json.dumps(reasons_why, indent=1, ensure_ascii=False) + "\n")
+    (folder / "cases.jsonl").write_text("".join(lines), encoding="utf-8")
+    (folder / "why.json").write_text(
+        json.dumps(reasons_why, indent=1, ensure_ascii=False) + "\n", encoding="utf-8"
+    )
 
 
 def _with_hand_made(built: Built, hand: Path) -> tuple[Case, str, bytes]:
     case, sheet = built.case, built.sheet
     answer, pdf = hand / f"{case.id}.json", hand / f"{case.id}.pdf"
     if "stand-in" in case.tags and answer.exists() and pdf.exists():
-        made = HandMade.model_validate_json(answer.read_text())
+        made = HandMade.model_validate_json(answer.read_text(encoding="utf-8"))
         expected = Decision.from_reasons(made.reasons)
         changes = {
             "truth": made.truth,
@@ -73,7 +75,7 @@ def start_hand_made(catalog: Catalog, folder: Path, case_id: str) -> Path:
         raise ValueError(f"{path} already exists")
     path.parent.mkdir(parents=True, exist_ok=True)
     made = HandMade(truth=built.case.truth, reasons=built.case.expected.reasons, why=built.why)
-    path.write_text(made.model_dump_json(indent=2) + "\n")
+    path.write_text(made.model_dump_json(indent=2) + "\n", encoding="utf-8")
     return path
 
 

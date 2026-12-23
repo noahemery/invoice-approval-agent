@@ -65,11 +65,10 @@ STEPS = ModelSteps(
     read_exactly=Rate(count=0, total=0),
     misread=[],
     lines_matched=Rate(count=0, total=0),
-    lines_left_out=0,
-    lines_wrong=0,
     left_out=[],
-    mismatched=[],
+    matched_wrong=[],
     unmatched=[],
+    needless_concerns=[],
     page_check_flags=[],
 )
 GOOD = make_case("good")
@@ -425,26 +424,33 @@ def test_lines_are_judged_one_by_one() -> None:
     case = two_line_case()
     assert right_lines(case) == ("PO-1", {0: 2, 1: 1})
     for pairs, hits, left_out, wrong in [
-        ([(0, 2), (1, 1)], 2, 0, 0),
-        ([(0, 1), (1, 1)], 1, 0, 1),
-        ([(0, 1), (1, 2)], 0, 0, 2),
-        ([(0, 2), (0, 2), (1, 1)], 1, 0, 1),  # the same line matched twice
-        ([(0, 2), (0, 1), (1, 1)], 1, 0, 1),  # one line matched to two order lines
-        ([(1, 1)], 1, 1, 0),
-        ([(1, 2)], 0, 1, 1),
-        ([], 0, 2, 0),
+        ([(0, 2), (1, 1)], 2, [], []),
+        ([(0, 1), (1, 1)], 1, [], [1]),
+        ([(0, 1), (1, 2)], 0, [], [1, 2]),
+        ([(0, 2), (0, 2), (1, 1)], 1, [], [1]),  # the same line matched twice
+        ([(0, 2), (0, 1), (1, 1)], 1, [], [1]),  # one line matched to two order lines
+        ([(1, 1)], 1, [1], []),
+        ([(1, 2)], 0, [1], [2]),
+        ([], 0, [1, 2], []),
     ]:
         steps = score_steps([case], [matched(case, *pairs)])
         assert steps.lines_matched == Rate(count=hits, total=2)
-        assert (steps.lines_left_out, steps.lines_wrong) == (left_out, wrong)
-        assert steps.left_out == (["good"] if left_out else [])
-        assert steps.mismatched == (["good"] if wrong else [])
+        assert steps.left_out == [f"good line {n}" for n in left_out]
+        assert steps.matched_wrong == [f"good line {n}" for n in wrong]
 
 
 def test_the_right_lines_on_the_wrong_order_are_wrong() -> None:
     case = two_line_case()
     steps = score_steps([case], [matched(case, (0, 2), (1, 1), po_number="PO-0")])
-    assert (steps.lines_matched.count, steps.lines_wrong) == (0, 2)
+    assert (steps.lines_matched.count, len(steps.matched_wrong)) == (0, 2)
+
+
+def test_the_report_names_wrong_matches_apart_from_lines_left_out() -> None:
+    result = score([GOOD], [make_attempt(GOOD, Reason.RULES_NOT_WRITTEN)])
+    case = two_line_case()
+    page = to_markdown(INFO, result, result, score_steps([case], [matched(case, (1, 2))]))
+    assert "could lead to a bad payment: good line 2\n" in page
+    assert "sends the invoice to a person: good line 1\n" in page
 
 
 def test_a_failed_matcher_misses_every_line() -> None:
@@ -453,7 +459,7 @@ def test_a_failed_matcher_misses_every_line() -> None:
     result = score([GOOD], [make_attempt(GOOD, Reason.RULES_NOT_WRITTEN)])
     steps = score_steps([case], [failed])
     assert steps.lines_matched == Rate(count=0, total=2)
-    assert (steps.lines_left_out, steps.unmatched) == (2, ["good"])
+    assert (len(steps.left_out), steps.unmatched) == (2, ["good"])
     assert "its lines count as left out: good" in to_markdown(INFO, result, result, steps)
 
 
@@ -491,6 +497,17 @@ def test_each_wrong_field_is_named() -> None:
         steps = score_steps([GOOD], [answer(Reason.RULES_NOT_WRITTEN, fields=read)])
         assert [m.fields for m in steps.misread] == ([] if expected is None else [expected])
         assert steps.read_exactly.count == (expected is None)
+
+
+def test_a_concern_is_needless_only_on_an_invoice_that_should_be_paid() -> None:
+    for case, needless in [(GOOD, ["good"]), (BAD, [])]:
+        quiet = matched(case, (0, 1))
+        assert quiet.result.proposal
+        proposal = quiet.result.proposal.model_copy(update={"concerns": ["Shipping isn't ordered"]})
+        worried = quiet.result.model_copy(update={"proposal": proposal})
+        result = quiet.model_copy(update={"result": worried})
+        assert score_steps([case], [quiet]).needless_concerns == []
+        assert score_steps([case], [result]).needless_concerns == needless
 
 
 def test_page_check_flags_count_only_honest_invoices() -> None:

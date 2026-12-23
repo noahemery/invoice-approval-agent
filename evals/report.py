@@ -76,11 +76,10 @@ def to_json(info: RunInfo, agent: Score, rules_only: Score, steps: ModelSteps) -
         "read_exactly": _rate(steps.read_exactly),
         "misread": [m.model_dump(mode="json") for m in steps.misread],
         "lines_matched": _rate(steps.lines_matched),
-        "lines_left_out": steps.lines_left_out,
-        "lines_wrong": steps.lines_wrong,
         "left_out": steps.left_out,
-        "mismatched": steps.mismatched,
+        "matched_wrong": steps.matched_wrong,
         "unmatched": steps.unmatched,
+        "needless_concerns": steps.needless_concerns,
         "page_check_flags": steps.page_check_flags,
     }
     if agent.not_a_score:
@@ -176,18 +175,15 @@ def _steps(steps: ModelSteps) -> str:
     lines.append("")
     for miss in steps.misread:
         lines.append(f"- {miss.case_id} read wrong: {', '.join(miss.fields) or 'not read at all'}")
-    wrong = f" ({', '.join(steps.mismatched)})" if steps.mismatched else ""
-    lines.append(
-        f"- Lines matched to the wrong order line, which could lead to a bad payment: "
-        f"{steps.lines_wrong}{wrong}"
-    )
-    absent = f" ({', '.join(steps.left_out + steps.unmatched)})" if steps.lines_left_out else ""
-    lines.append(
-        f"- Lines left out, which sends the invoice to a person: {steps.lines_left_out}{absent}"
-    )
+    wrong = ", ".join(steps.matched_wrong) or "none"
+    absent = ", ".join(steps.left_out) or "none"
+    lines.append(f"- Matched to the wrong order line, which could lead to a bad payment: {wrong}")
+    lines.append(f"- Left out of the match, which sends the invoice to a person: {absent}")
     if steps.unmatched:
         failed = ", ".join(steps.unmatched)
         lines.append(f"- No match proposed, so its lines count as left out: {failed}")
+    needless = ", ".join(steps.needless_concerns) or "none"
+    lines.append(f"- Concerns raised on invoices that should be paid: {needless}")
     flags = ", ".join(steps.page_check_flags) or "none"
     lines.append(f"- Honest invoices the page check stopped: {flags}")
     return "\n".join(lines)
