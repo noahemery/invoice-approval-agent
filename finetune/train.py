@@ -29,7 +29,9 @@ COMPANY_ENDINGS = {"and", "co", "company", "corp", "corporation", "inc", "llc", 
 def require_gpu(cpu_is_fine: bool) -> None:
     """Without this, a wrong driver or package would mean days of slow work and no error."""
     if not torch.cuda.is_available() and not cpu_is_fine:
-        raise SystemExit("PyTorch can't find an NVIDIA GPU. See the setup steps in finetune/README.md.")
+        raise SystemExit(
+            "PyTorch can't find an NVIDIA GPU. See the setup steps in finetune/README.md."
+        )
 
 
 def pick_dtype() -> torch.dtype:
