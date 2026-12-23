@@ -14,40 +14,34 @@ Start in `tests/test_gate.py` with `facts()`. It is a clean invoice: ten bolts a
 4. `received` says ten bolts arrived, and `billed` is empty, so all ten can be billed.
 5. The numbers add up, there is no tax or shipping, the currency is USD, the total is under the limit, and nothing is a duplicate. `test_clean_invoice_is_paid` expects pay.
 
-Every other test changes one of these facts and names the reason it expects.
+Now open `gate.py` and follow the same invoice through `decide()`. It calls five checks, and each returns a list of reasons. All of them come back empty, so the invoice is paid. Every other test changes one of the facts and names the reason it expects.
 
-## Write the rules
+## The rules
 
-The tests fail until you write the rules in `gate.py`. Replace the placeholder reason with an empty list of reasons first. The tests that expect pay turn green, because nothing objects yet. Then add one group at a time, in this order. These tests don't need the database:
+| Where | The rule in words | Tests |
+| --- | --- | --- |
+| `check_vendor()` | The vendor exists and is approved. The bank account on the invoice is the one on file, and a missing one doesn't count as a match. | `test_vendor` |
+| `check_order()` | The order exists, is open and belongs to this vendor. If the invoice prints an order number, it is this order's, ignoring capitals and surrounding spaces. | `test_order` |
+| `check_lines()` | Each invoice line matches exactly one line that exists on the order. No match points to an invoice line that doesn't exist. | `test_match` |
+| `check_lines()` | Each unit price is within 1% of the order, above or below. Exactly 1% pays. | `test_price` |
+| `check_lines()` | For each order line, this invoice plus what was already billed is no more than was received, and no more than was ordered. These are two separate reasons. | `test_quantity` |
+| `check_totals()` | Quantity times price gives each line amount, rounded to the cent with half a cent going up. Lines add up to the subtotal. Subtotal, tax and shipping add up to the total. | `test_totals` |
+| `check_policy()` | The invoice's currency is the one in the policy. A missing currency doesn't count as a match. | `test_currency` |
+| `check_policy()` | Tax plus shipping is no more than the policy's share of the subtotal. Exactly at the cap pays. | `test_extra_charges` |
+| `check_policy()` | The total plus recent payments on the same order is no more than the limit. Exactly at the limit pays. | `test_limit` |
+| `decide()` | This invoice hasn't been paid before. | `test_duplicate` |
+| `decide()` | The matcher raised no concern. | `test_concern` |
+| `decide()` | Every reason that applies comes back, once each. | `test_every` |
 
-```sh
-uv run pytest tests/test_gate.py -q -k test_vendor
-```
+Run one group of tests with `uv run pytest tests/test_gate.py -q -k test_vendor`. They don't need the database.
 
-| Group | The rule in words |
-| --- | --- |
-| `test_vendor` | The vendor exists and is approved. The bank account on the invoice is the one on file, and a missing one doesn't count as a match. |
-| `test_order` | The order exists, is open and belongs to this vendor. If the invoice prints an order number, it is this order's, ignoring capitals and surrounding spaces. |
-| `test_duplicate` | This invoice hasn't been paid before. |
-| `test_concern` | The matcher raised no concern. One test here also needs the limit rule. |
-| `test_currency` | The invoice's currency is the one in the policy. A missing currency doesn't count as a match. |
-| `test_limit` | The total plus recent payments on the same order is no more than the limit. Exactly at the limit pays. |
-| `test_totals` | Quantity times price gives each line amount, rounded to the cent with half a cent going up. Lines add up to the subtotal. Subtotal, tax and shipping add up to the total. |
-| `test_extra_charges` | Tax plus shipping is no more than the policy's share of the subtotal. Exactly at the cap pays. |
-| `test_match` | Each invoice line matches exactly one line that exists on the order. No match points to an invoice line that doesn't exist. |
-| `test_price` | Each unit price is within 1% of the order, above or below. Exactly 1% pays. |
-| `test_quantity` | For each order line, this invoice plus what was already billed is no more than was received, and no more than was ordered. These are two separate reasons. |
-| `test_every` | Every reason that applies comes back, once each. |
-
-Five things to watch for:
+These details are easy to get wrong:
 
 - **A missing record can't be checked.** With no vendor, the only vendor reason is "unknown". With no order, the only order reason is "not found". The other rules still run.
-- **Two invoice lines can match the same order line.** Look at what they bill for together.
-- **Prices and subtotals can be 0.** Dividing by one would crash.
-- **`quantize` rounds half to even by default,** so 0.125 becomes 0.12. Look up its `rounding` option.
-- **Limits come from `policy`.** Never type 2500, 1% or USD in the rules. The tests use a made-up 10% cap on extra charges, so you can change the real one in `config/policy.toml` without breaking them.
-
-Before you ask for a merge, run the whole file and see it all pass. Until then, a missing rule means a bad invoice could be paid.
+- **Two invoice lines can match the same order line.** `check_lines()` adds them up first, then compares the total with what arrived and what was ordered.
+- **Prices and subtotals can be 0.** Dividing by one would crash, so the percentage is turned into an amount of money and compared with that.
+- **`quantize` rounds half to even by default,** so 0.125 would become 0.12. Invoices print 0.13, which is why the code says `ROUND_HALF_UP`.
+- **The limits come from `policy`.** They are set in `config/policy.toml`. The tests use a made-up 10% cap on extra charges, so changing the real one doesn't break them.
 
 ## Why it's built this way
 
@@ -57,7 +51,7 @@ Before you ask for a merge, run the whole file and see it all pass. Until then, 
 
 ## Break it
 
-Once your rules pass, change the limit rule so that an invoice exactly at the limit escalates. `test_limit_exactly_reached_is_paid` and `test_limit_counts_recent_payments_on_the_same_order` should fail. Change it back.
+In `check_policy()`, change `> policy.payment_limit` to `>= policy.payment_limit`, so an invoice exactly at the limit escalates. `test_limit_exactly_reached_is_paid` and `test_limit_counts_recent_payments_on_the_same_order` should fail. Change it back.
 
 ## Interview questions
 

@@ -6,7 +6,7 @@ Read `docs/pieces.md` for the piece you were given. It lists what each piece own
 
 - Only `gate.py` decides whether to pay. No model output can loosen a decision, and only the gate caller holds `payment:execute`.
 - Anything unexpected escalates: a model error, a timeout, a refusal, a bad reply, a missing record.
-- Noah writes the rules in `gate.py` by hand. Write tests and guides for them, but don't write or suggest the rule code unless Noah asks.
+- Don't change a rule in `gate.py`, or a number in `config/policy.toml`, unless Noah asks. Every rule change comes with a test.
 - `data/heldout/`, `generator/heldout_catalog.py` and `generator/heldout_layouts.py` are only for the evaluation. Don't open them or tune against them while working on the reader, matcher or prompts.
 - Never report a score that a run didn't produce. The README status table says only what works on `main`.
 - No employer data, names or document formats. All data is made up.
@@ -26,7 +26,7 @@ Noah pays for this from a small balance.
 - `models.py`, `access.py`, `cases.py`, `schema.sql` and the shapes in `pipeline.py` are shared by every piece. If yours needs a change there, make it small and say so at the top of the pull request.
 - One pull request per piece, into the `overnight` branch. If it needs a piece that isn't there yet, branch from that piece's branch and say so in the pull request.
 - Don't merge your own pull request. The review thread merges into `overnight` once CI and its review pass.
-- Only Noah merges into `main`. A pull request with rule code in `gate.py`, or with failing tests, stays unmerged.
+- Only Noah merges into `main`. A pull request that changes a rule in `gate.py` waits for Noah, and one with failing tests stays unmerged.
 
 ## So work can stop and resume at any time
 
