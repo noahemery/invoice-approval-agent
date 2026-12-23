@@ -120,9 +120,13 @@ class Shop:
         )
 
     def invoice(
-        self, number: str = "INV-1", total: str = "25.00", proposal: Proposal | None = None
+        self,
+        number: str = "INV-1",
+        total: str = "25.00",
+        proposal: Proposal | None = None,
+        matched: bool = True,
     ) -> int:
-        """An invoice with a saved proposal, as the reader and matcher would leave it."""
+        """A saved invoice, with a proposal unless matched is false."""
         fields = InvoiceFields(
             vendor_name="Acme Supply",
             invoice_number=number,
@@ -144,6 +148,8 @@ class Shop:
             total=Decimal(total),
         )
         invoice_id = self.unread(Jsonb(fields.model_dump(mode="json")))
+        if not matched:
+            return invoice_id
         self.conn.execute(
             "INSERT INTO proposals (invoice_id, body) VALUES (%s, %s)",
             [invoice_id, Jsonb((proposal or self.proposal()).model_dump(mode="json"))],
@@ -394,6 +400,43 @@ async def test_two_invoices_at_once_cannot_both_use_the_same_delivery(
 
             group.start_soon(pay)
     assert len(shop.payments()) == 1
+
+
+async def test_the_matcher_cannot_take_back_a_concern(
+    api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A fooled matcher could otherwise clear its own warning, or one on another invoice."""
+
+    def pay_without_concerns(facts: GateFacts, policy: Policy) -> Decision:
+        return Decision.from_reasons([Reason.MATCHER_CONCERN] if facts.proposal.concerns else [])
+
+    monkeypatch.setattr(gate, "decide", pay_without_concerns)
+    worried = shop.proposal(concerns=["looks forged"]).model_dump(mode="json")
+    calm = shop.proposal().model_dump(mode="json")
+    own, other = (
+        shop.invoice("INV-1", matched=False),
+        shop.invoice("INV-2", proposal=shop.proposal(concerns=["looks forged"])),
+    )
+    first = await api.call(Caller.MATCHER, "save_proposal", invoice_id=own, proposal=worried)
+    assert not first.is_error
+    for invoice in (own, other):
+        second = await api.call(Caller.MATCHER, "save_proposal", invoice_id=invoice, proposal=calm)
+        assert second.is_error and "already has a proposal" in text(second)
+        paid = await api.call(Caller.GATE, "execute_payment", invoice_id=invoice)
+        assert paid.structured_content is not None
+        assert paid.structured_content["reasons"] == ["matcher_concern"]
+    assert shop.payments() == []
+
+
+async def test_an_input_the_tool_does_not_have_is_refused(
+    api: Api, shop: Shop, gate_says_pay: list[GateFacts]
+) -> None:
+    invoice = shop.invoice()
+    with pytest.raises(MCPError, match="force"):
+        await api.call(Caller.GATE, "execute_payment", invoice_id=invoice, force=True)
+    assert shop.payments() == []
+    [entry] = shop.log(invoice)
+    assert entry["arguments"]["force"] is True
 
 
 # Anything unexpected escalates ------------------------------------------------

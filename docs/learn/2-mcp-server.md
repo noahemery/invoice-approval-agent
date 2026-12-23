@@ -8,7 +8,7 @@ It is the only door to the company's records. Every program that wants to look s
 
 The matcher has been fooled by an invoice and tries to call `execute_payment`. Start in `server.py`.
 
-1. `CallerTokens.verify_token` turns the token into a caller, here `matcher`. A wrong token stops with a 401.
+1. `CallerTokens.verify_token` turns the token into a caller, here `matcher`. A wrong token stops with a 401. Those requests aren't in the audit log, because there is no caller to name and strangers could fill it up.
 2. `Guard.on_call_tool` runs before any tool. It asks `may_call` in `access.py` whether the matcher may use `execute_payment`.
 3. The answer is no. `_log_and_commit` saves the refused attempt, then the matcher gets an error. The payment code never runs.
 
@@ -44,5 +44,5 @@ No. Each payment takes a database lock before reading the facts and holds it unt
 
 <details><summary>The matcher can be fooled. What is the worst it can do with its token?</summary>
 
-It can read vendors, orders, receipts and past invoices, and save a bad proposal. It can't pay or escalate. The gate checks real records before paying, so a bad proposal alone isn't meant to be enough. `find_vendors` also leaves out bank accounts, so the matcher never sees them.
+It can read vendors, orders, receipts and past invoices, and save one bad proposal per invoice. It can't replace a proposal, so it can't take back a concern it raised. It can't pay or escalate. The gate checks real records before paying, so a bad proposal alone isn't meant to be enough. `find_vendors` also leaves out bank accounts, so the matcher never sees them.
 </details>

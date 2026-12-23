@@ -38,8 +38,8 @@ SEARCH_LIMIT = 20
 PAYMENT_LOCK = 20_261_222  # any fixed number works, as long as nothing else uses it
 
 
-class RecordNotFound(Exception):
-    """The caller asked about something that isn't in the database."""
+class RecordProblem(Exception):
+    """The records don't allow this. The caller sees the message."""
 
 
 # What the tools return ------------------------------------------------------
@@ -123,7 +123,7 @@ def _order(conn: Conn, po_number: str) -> PurchaseOrder | None:
 def get_purchase_order(conn: Conn, po_number: str) -> PurchaseOrder:
     order = _order(conn, po_number)
     if order is None:
-        raise RecordNotFound("There is no purchase order with that number.")
+        raise RecordProblem("There is no purchase order with that number.")
     return order
 
 
@@ -168,7 +168,7 @@ def get_past_invoices(conn: Conn, vendor_id: int) -> list[PaidInvoice]:
 def _invoice(conn: Conn, invoice_id: int) -> DictRow:
     row = conn.execute("SELECT id, fields FROM invoices WHERE id = %s", [invoice_id]).fetchone()
     if row is None:
-        raise RecordNotFound("There is no invoice with that id.")
+        raise RecordProblem("There is no invoice with that id.")
     return row
 
 
@@ -189,11 +189,14 @@ def save_invoice(conn: Conn, source_file: str, fields: InvoiceFields | None) -> 
 
 def save_proposal(conn: Conn, invoice_id: int, proposal: Proposal) -> SavedProposal:
     _invoice(conn, invoice_id)
-    new_id = _new_id(
-        conn,
-        "INSERT INTO proposals (invoice_id, body) VALUES (%s, %s) RETURNING id",
-        [invoice_id, Jsonb(proposal.model_dump(mode="json"))],
-    )
+    try:
+        new_id = _new_id(
+            conn,
+            "INSERT INTO proposals (invoice_id, body) VALUES (%s, %s) RETURNING id",
+            [invoice_id, Jsonb(proposal.model_dump(mode="json"))],
+        )
+    except psycopg.errors.UniqueViolation as error:
+        raise RecordProblem("This invoice already has a proposal, and it can't change.") from error
     return SavedProposal(proposal_id=new_id)
 
 
@@ -254,8 +257,7 @@ def load_facts(conn: Conn, invoice: DictRow, policy: Policy) -> GateFacts:
     """Everything the gate looks at, read now instead of trusted from a caller."""
     fields = InvoiceFields.model_validate(invoice["fields"])
     saved = conn.execute(
-        "SELECT body FROM proposals WHERE invoice_id = %s ORDER BY id DESC LIMIT 1",
-        [invoice["id"]],
+        "SELECT body FROM proposals WHERE invoice_id = %s", [invoice["id"]]
     ).fetchone()
     if saved is None:
         raise ValueError("no proposal was saved for this invoice")
