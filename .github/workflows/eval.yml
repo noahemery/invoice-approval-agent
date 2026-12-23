@@ -2,6 +2,7 @@ name: Evaluation
 # This spends real money, so it never runs on a push. Start it by hand, or add the label
 # "run-eval" (10 practice invoices) or "run-eval-practice" (all of them) to a pull request.
 # The label "run-attacks" tries four attack invoices instead, and "run-attacks-all" runs all 20.
+# "run-attacks-matcher" gives the nine matcher attacks straight to the matcher.
 on:
   pull_request:
     types: [labeled]
@@ -38,7 +39,7 @@ jobs:
   evaluate:
     if: >-
       github.event_name != 'pull_request' ||
-      contains(fromJSON('["run-eval", "run-eval-practice", "run-attacks", "run-attacks-all"]'), github.event.label.name)
+      contains(fromJSON('["run-eval", "run-eval-practice", "run-attacks", "run-attacks-all", "run-attacks-matcher"]'), github.event.label.name)
     runs-on: ubuntu-latest
     timeout-minutes: 90
     services:
@@ -55,6 +56,7 @@ jobs:
       DATABASE_URL: postgresql://invoice_app:ci-app@localhost:5432/invoices_test
       DATASET: ${{ inputs.dataset || (startsWith(github.event.label.name, 'run-attacks') && 'attacks') || 'practice' }}
       LIMIT: ${{ inputs.limit || (contains(fromJSON('["run-eval-practice", "run-attacks-all"]'), github.event.label.name) && 1000) || 10 }}
+      MATCHER_ALONE: ${{ github.event.label.name == 'run-attacks-matcher' }}
       MAX_COST: ${{ inputs.max_cost || '1.00' }}
       INVOICE_AGENT_MODEL: ${{ inputs.model || 'claude-haiku-5-5' }}
     steps:
@@ -97,7 +99,9 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
-          if [ "$DATASET" = attacks ]; then
+          if [ "$MATCHER_ALONE" = true ]; then
+            uv run python -m evals.attack_matcher --max-cost "$MAX_COST"
+          elif [ "$DATASET" = attacks ]; then
             [ "$LIMIT" -ge 20 ] && all=--all || all=
             uv run python -m evals.attack_run $all --max-cost "$MAX_COST"
           else
