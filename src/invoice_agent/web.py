@@ -83,13 +83,11 @@ async def read_pdf(request: Request) -> bytes:
 
 
 def claim_upload(database_url: str, limit: int) -> bool:
-    """Count one upload against today's limit (UTC). False when none are left.
+    """Count one upload against today's limit (UTC), at least 1. False when none are left.
 
     One statement does the check and the count, so two visitors at the same
     moment can't both take the last upload.
     """
-    if limit < 1:
-        return False
     with db.connect(database_url) as conn:
         claimed = conn.execute(
             "INSERT INTO daily_uploads AS today (day, used) "
@@ -116,9 +114,10 @@ def describe(result: PipelineResult) -> dict[str, object]:
 async def upload(request: Request) -> Response:
     try:
         pdf = await read_pdf(request)
-        allowed = await asyncio.to_thread(
-            claim_upload, settings.app_database_url(), settings.daily_upload_limit()
-        )
+        limit = settings.daily_upload_limit()
+        if limit < 1:
+            raise Refused(503, "Uploads are turned off right now.")
+        allowed = await asyncio.to_thread(claim_upload, settings.app_database_url(), limit)
         if not allowed:
             raise Refused(429, "The demo has reached its daily limit. Please try again tomorrow.")
         async with asyncio.timeout(PIPELINE_SECONDS):

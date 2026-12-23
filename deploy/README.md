@@ -36,6 +36,8 @@ Nothing here is live yet. The Deploy workflow only runs when someone starts it b
 
 Open **Actions**, choose **Deploy**, then **Run workflow**. The run's summary shows the public address.
 
+**Uploads start turned off,** so nobody can spend your Claude credit. To turn them on, run Deploy again with a daily limit, such as 10. Every deploy uses the number you enter, so enter it each time.
+
 - **Go back to an earlier version:** the last three images are kept. Run this with the older commit's full id:
   `aws cloudformation deploy --stack-name invoice-agent-app --template-file deploy/app.yaml --parameter-overrides ImageUri=ACCOUNT.dkr.ecr.REGION.amazonaws.com/invoice-agent:COMMIT`
 - **Close uploads right away:** run Deploy with a daily limit of 0.
@@ -46,4 +48,4 @@ Open **Actions**, choose **Deploy**, then **Run workflow**. The run's summary sh
 ## What it costs
 
 - **AWS:** probably under $1 a month at demo traffic. Lambda has a monthly free allowance and nothing runs while idle. Stored images are the main cost.
-- **Claude:** the daily limit is 10 invoices for all visitors together. Until real runs measure the cost per invoice, treat the Console spending limit as the maximum.
+- **Claude:** nothing while uploads are off. The daily limit covers all visitors together. Until real runs measure the cost per invoice, treat the Console spending limit as the maximum.

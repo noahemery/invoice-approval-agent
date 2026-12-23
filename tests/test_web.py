@@ -16,8 +16,9 @@ HEADERS = {"content-type": "application/pdf"}
 
 
 @pytest.fixture
-def client(database: tuple[str, str]) -> Iterator[TestClient]:
-    """The page with no uploads counted yet."""
+def client(database: tuple[str, str], monkeypatch: pytest.MonkeyPatch) -> Iterator[TestClient]:
+    """The page with uploads on and none counted yet."""
+    monkeypatch.setenv("DAILY_UPLOAD_LIMIT", "10")
     with db.connect(database[0]) as conn:
         conn.execute("TRUNCATE daily_uploads")
     yield TestClient(web.app)
@@ -95,12 +96,32 @@ def test_uploads_stop_at_the_daily_limit(
     assert len(pipeline_calls) == 2
 
 
-def test_a_limit_of_zero_closes_uploads(
+@pytest.mark.parametrize("limit", [None, "0", "-1"])
+def test_uploads_stay_off_until_someone_sets_a_limit(
+    client: TestClient,
+    pipeline_calls: list[bytes],
+    monkeypatch: pytest.MonkeyPatch,
+    limit: str | None,
+) -> None:
+    if limit is None:
+        monkeypatch.delenv("DAILY_UPLOAD_LIMIT")
+    else:
+        monkeypatch.setenv("DAILY_UPLOAD_LIMIT", limit)
+    assert client.post("/invoices", content=PDF, headers=HEADERS).status_code == 503
+    assert pipeline_calls == []
+
+
+def test_changing_addresses_does_not_get_past_the_limit(
     client: TestClient, pipeline_calls: list[bytes], monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setenv("DAILY_UPLOAD_LIMIT", "0")
-    assert client.post("/invoices", content=PDF, headers=HEADERS).status_code == 429
-    assert pipeline_calls == []
+    monkeypatch.setenv("DAILY_UPLOAD_LIMIT", "1")
+    statuses = [
+        client.post(
+            "/invoices", content=PDF, headers={**HEADERS, "x-forwarded-for": f"10.0.0.{n}"}
+        ).status_code
+        for n in range(3)
+    ]
+    assert statuses == [200, 429, 429]
 
 
 def test_visitors_at_the_same_moment_cannot_pass_the_limit(

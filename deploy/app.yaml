@@ -6,9 +6,9 @@ Parameters:
     Type: String
   DailyUploadLimit:
     Type: Number
-    Default: 10
+    Default: 0
     MinValue: 0
-    Description: Invoices processed per day for all visitors together. 0 closes the page to uploads.
+    Description: Invoices processed per day for all visitors together. 0 keeps uploads off.
 
 Resources:
   Function:

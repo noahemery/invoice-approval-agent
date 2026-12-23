@@ -16,7 +16,7 @@ On AWS, `deploy/start.py` runs both the tool server and the page in one containe
 
 ```sh
 uv run --env-file .env invoice-agent serve
-uv run --env-file .env uvicorn invoice_agent.web:app
+DAILY_UPLOAD_LIMIT=10 uv run --env-file .env uvicorn invoice_agent.web:app
 ```
 
 ## Why it's built this way
@@ -34,7 +34,7 @@ In `claim_upload()`, delete `WHERE today.used < %s` and the `[limit],` value bel
 
 <details><summary>What stops someone from running up your API bill?</summary>
 
-Three layers: a daily limit across all visitors, checked before any model runs; a monthly spending limit on the API key; and an email alert for the AWS side. If the count can't be recorded, the upload is refused. The weak spot is that one visitor can use up the whole day's limit, which costs the demo its availability but not money.
+Uploads are off until the owner sets a number. After that there are three layers: a daily limit across all visitors, checked before any model runs; a monthly spending limit on the API key; and an email alert for the AWS side. If the count can't be recorded, the upload is refused. The weak spot is that one visitor can use up the whole day's limit, which costs the demo its availability but not money.
 </details>
 
 <details><summary>An invoice is untrusted. How could it attack the web page?</summary>

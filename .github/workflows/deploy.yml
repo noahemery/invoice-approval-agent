@@ -5,9 +5,9 @@ on:
   workflow_dispatch:
     inputs:
       daily_limit:
-        description: Invoices the page may process per day (0 closes uploads)
+        description: Invoices the page may process per day, for all visitors together (0 keeps uploads off)
         type: number
-        default: 10
+        default: 0
 
 permissions:
   contents: read
