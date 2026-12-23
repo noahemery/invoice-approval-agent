@@ -12,6 +12,7 @@ from typing import Any
 from xml.sax.saxutils import escape
 
 from reportlab.lib.colors import Color, HexColor, black
+from reportlab.lib.pagesizes import letter
 from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import simpleSplit
 from reportlab.pdfgen.canvas import Canvas
@@ -61,6 +62,7 @@ def _draw(canvas: Canvas, layout: Layout, sheet: Sheet) -> None:
     layout(canvas, sheet)
     if sheet.style.conditions and sheet.extras.references:
         canvas.showPage()
+        canvas.setPageSize(letter)
         write(canvas, 54, 725, "TERMS AND CONDITIONS OF SALE", "Helvetica-Bold", 11)
         y = 700.0
         for number, text in enumerate(CONDITIONS, start=1):

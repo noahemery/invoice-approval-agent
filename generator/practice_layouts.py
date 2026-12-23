@@ -26,6 +26,7 @@ from generator.shapes import Layout, Sheet
 
 WIDTH, HEIGHT = letter
 FLOOR = 112.0  # tables stop here, above the small print
+FORM_FLOOR = 250.0  # a vendor's own form has a fixed space for lines, then a second page
 
 
 def _next_page(canvas: Canvas, sheet: Sheet, finish: Callable[[], None]) -> Callable[[], float]:
@@ -100,7 +101,8 @@ def classic(canvas: Canvas, sheet: Sheet) -> None:
         page_number(canvas, sheet, 558, 40, style.font)
 
     turn = _next_page(canvas, sheet, finish)
-    y = table(canvas, 54, top, rows, widths, look, style.font, 9, len(codes), FLOOR, turn) - 20
+    floor = FORM_FLOOR if extras.references else FLOOR
+    y = table(canvas, 54, top, rows, widths, look, style.font, 9, len(codes), floor, turn) - 20
     if y < FLOOR + 14 * 4:
         y = turn() - 20
     for label, value in charges(sheet, sheet.symbol):
@@ -249,7 +251,8 @@ def sidebar(canvas: Canvas, sheet: Sheet) -> None:
     write(canvas, 200, 728, "Invoice", style.bold, 22, accent)
     text_width = 190.0 - 54 * len(codes) - 44 * len(ordered)
     widths = [54.0] * len(codes) + [text_width] + [44.0] * len(ordered) + [65.0, 60, 75]
-    y = table(canvas, 196, 700, rows, widths, look, style.font, 9, len(codes), FLOOR, turn) - 22
+    floor = FORM_FLOOR if extras.references else FLOOR
+    y = table(canvas, 196, 700, rows, widths, look, style.font, 9, len(codes), floor, turn) - 22
     if y < FLOOR + 14 * 4:
         y = turn() - 22
     for label, value in charges(sheet, sheet.symbol):
@@ -333,8 +336,8 @@ def compact(canvas: Canvas, sheet: Sheet) -> None:
 
     turn = _next_page(canvas, sheet, finish)
     widths = [22.0, *[58.0] * len(codes), 236.0 - 58 * len(codes), 44.0, 44.0, 90.0, 80.0]
-    top = 720.0 - height
-    y = table(canvas, 48, top, rows, widths, look, style.font, 9, text_column, 100, turn)
+    top, floor = 720.0 - height, FORM_FLOOR if extras.references else 100.0
+    y = table(canvas, 48, top, rows, widths, look, style.font, 9, text_column, floor, turn)
     write(canvas, 48, y - 30, style.note, style.font, 8, GREY)
     write(canvas, 48, 54, sheet.currency_note, style.font, 8, GREY)
     finish()

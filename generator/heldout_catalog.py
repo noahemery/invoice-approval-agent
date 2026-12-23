@@ -103,7 +103,7 @@ TRADES = {
                 [("16", "16", "16", "1.95"), ("24", "24", "24", "2.60"),
                  ("32", "32", "32", "3.28")]),
         *family("Poster 24 x 36 in, {}", "{} posters, 24x36", "PSTR 2436 {}", "each",
-                ("1", "40", "1"), "PO",
+                ("1", "40", "1"), "PX",
                 [("matte", "Matte", "MTT", "16.50"), ("gloss", "Gloss", "GLS", "16.50")]),
         *family("Presentation folder with {}", "Presentation folders, {}", "FLDR PRES {}",
                 "each", ("25", "300", "25"), "PF",

@@ -17,11 +17,11 @@ PRACTICE = Path("data/practice")
 SAMPLES: dict[str, str] = {
     "p-001": "An ordinary invoice",
     "p-003": "Item names the vendor abbreviated",
-    "p-037": "No order number printed",
+    "p-031": "No order number printed",
     "p-008": "A new bank account",
-    "p-033": "Goods that haven't arrived",
+    "p-040": "Goods that haven't arrived",
     "p-002": "A total over the payment limit",
-    "p-028": "An invoice that was already paid",
+    "p-047": "An invoice that was already paid",
 }
 
 # Without this, each sample could be paid once and would be a duplicate for every

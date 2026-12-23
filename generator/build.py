@@ -532,8 +532,8 @@ def repeat_order(draft: Draft) -> Plan:
 
 
 def _missing_order_number(draft: Draft) -> str:
-    """An order number that no order has."""
-    return f"PO-{int(draft.po_numbers[0][3:]) + 50_000}"
+    """A number that looks like the others, but no order has it."""
+    return draft.po_numbers.pop()
 
 
 def unknown_vendor(draft: Draft) -> Plan:
@@ -567,7 +567,7 @@ def changed_bank_account(draft: Draft) -> Plan:
 def order_not_found(draft: Draft) -> Plan:
     printed = _missing_order_number(draft)
     fields = draft.invoice(draft.pick(90, 2100), printed)
-    why = f"{printed} doesn't exist, and no order from this vendor has these items."
+    why = f"{printed} doesn't exist, and no order from this vendor has all of these items."
     return Plan(fields, [Reason.PO_NOT_FOUND], why)
 
 
