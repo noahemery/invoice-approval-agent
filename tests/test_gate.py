@@ -462,14 +462,24 @@ def test_every_reason_that_applies_is_returned() -> None:
         received={},
         already_paid=True,
     )
-    # The other four are a missing vendor, a missing order, and two set outside these rules.
-    left_out = {
-        Reason.VENDOR_UNKNOWN,
-        Reason.PO_NOT_FOUND,
-        Reason.PROCESSING_ERROR,
-        Reason.RULES_NOT_WRITTEN,
-    }
-    assert_escalates(everything_wrong, [reason for reason in Reason if reason not in left_out])
+    expected = [
+        Reason.VENDOR_NOT_APPROVED,
+        Reason.BANK_DETAILS_MISMATCH,
+        Reason.PO_CLOSED,
+        Reason.PO_VENDOR_MISMATCH,
+        Reason.PO_NUMBER_MISMATCH,
+        Reason.LINE_NOT_MATCHED,
+        Reason.QUANTITY_OVER_ORDERED,
+        Reason.QUANTITY_OVER_RECEIVED,
+        Reason.PRICE_OVER_TOLERANCE,
+        Reason.EXTRA_CHARGES_OVER_CAP,
+        Reason.CURRENCY_NOT_SUPPORTED,
+        Reason.TOTALS_DO_NOT_ADD_UP,
+        Reason.DUPLICATE_INVOICE,
+        Reason.OVER_LIMIT,
+        Reason.MATCHER_CONCERN,
+    ]
+    assert_escalates(everything_wrong, expected)
 
 
 def test_every_check_still_runs_when_both_records_are_missing() -> None:
