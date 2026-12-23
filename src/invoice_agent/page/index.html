@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Invoice approval agent</title>
+  <link rel="stylesheet" href="page.css">
+  <script src="page.js" defer></script>
+</head>
+<body>
+  <main>
+    <h1>Invoice approval agent</h1>
+    <p>Upload an invoice. A model reads it, a second model matches it to a purchase order and receipt, then ordinary code decides whether to pay it or send it to a person.</p>
+    <p class="note">This is a demo with made-up company records and simulated payments. Please don't upload a real invoice.</p>
+
+    <form id="form">
+      <label for="file">Invoice PDF, up to 4 MB</label>
+      <input id="file" type="file" accept="application/pdf,.pdf" required>
+      <button id="send">Check this invoice</button>
+    </form>
+
+    <p id="status" role="status"></p>
+
+    <section id="result" tabindex="-1" aria-labelledby="outcome" hidden>
+      <h2 id="outcome"></h2>
+      <ul id="reasons"></ul>
+      <div id="match" hidden>
+        <h3>What the matcher said</h3>
+        <p id="explanation"></p>
+        <ul id="concerns"></ul>
+      </div>
+      <div id="read" hidden>
+        <h3>What the reader found</h3>
+        <dl id="fields"></dl>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Item</th><th>Quantity</th><th>Unit price</th><th>Amount</th></tr></thead>
+            <tbody id="lines"></tbody>
+          </table>
+        </div>
+      </div>
+      <p id="cost" class="note"></p>
+    </section>
+  </main>
+</body>
+</html>

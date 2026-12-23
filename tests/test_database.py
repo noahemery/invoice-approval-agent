@@ -41,7 +41,12 @@ def test_the_app_can_do_exactly_this_and_nothing_else(admin_conn: Conn) -> None:
     ).fetchall()
     can_write = {(row["table_name"], row["privilege_type"]) for row in rows}
     new_rows_only = ["audit_log", "escalations", "invoices", "payment_lines", "payments"]
-    assert can_write == {(table, "INSERT") for table in [*new_rows_only, "proposals"]}
+    assert can_write == {
+        *((table, "INSERT") for table in [*new_rows_only, "proposals"]),
+        # A plain counter for the public page's daily limit, so it has to be changeable.
+        ("daily_uploads", "INSERT"),
+        ("daily_uploads", "UPDATE"),
+    }
 
     audit = next(row for row in rows if row["table_name"] == "audit_log")
     assert audit["columns"] == ["allowed", "arguments", "caller", "invoice_id", "result", "tool"]
