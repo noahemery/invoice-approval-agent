@@ -3,49 +3,84 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Try an agent that reads an invoice, matches it to the order, and decides whether to pay it.">
+  <meta name="theme-color" content="#141312">
   <title>Invoice approval agent</title>
+  <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="page.css">
   <script src="page.js" defer></script>
 </head>
 <body>
-  <main>
+  <header>
     <h1>Invoice approval agent</h1>
-    <p>Upload an invoice. A model reads it, a second model matches it to a purchase order and receipt, then ordinary code decides whether to pay it or send it to a person.</p>
-    <p class="note">This is a demo with made-up company records and simulated payments. Please don't upload a real invoice.</p>
+    <p>AI models read an invoice and match it to its order. Then plain code decides whether to pay it or send it to a person.</p>
+  </header>
 
+  <main>
     <form id="form">
-      <label for="file">Invoice PDF, up to 4 MB</label>
-      <input id="file" type="file" accept="application/pdf,.pdf" required>
-      <button id="send">Check this invoice</button>
+      <fieldset id="choices">
+        <legend>Pick an invoice</legend>
+        <div id="samples"></div>
+        <label id="upload">
+          <input id="file" type="file" accept="application/pdf,.pdf">
+          <span>Upload your own PDF</span>
+          <small>Up to 4 MB. Please don't use a real invoice.</small>
+        </label>
+      </fieldset>
+
+      <section id="invoice" aria-label="Chosen invoice">
+        <div class="bar">
+          <button id="send" disabled>Check this invoice</button>
+          <a id="open" target="_blank" hidden>Open the PDF</a>
+        </div>
+        <div id="paper">
+          <img id="preview" width="1224" height="1020" alt="" hidden>
+          <p id="own">Drop a PDF here, or upload one.</p>
+        </div>
+      </section>
     </form>
 
-    <section id="samples" aria-labelledby="samples-title" hidden>
-      <h2 id="samples-title">Or try a sample</h2>
-      <ul id="sample-list"></ul>
-    </section>
+    <section id="decision" aria-label="Decision">
+      <p id="status" role="status"></p>
 
-    <p id="status" role="status"></p>
-
-    <section id="result" tabindex="-1" aria-labelledby="outcome" hidden>
-      <h2 id="outcome"></h2>
-      <ul id="reasons"></ul>
-      <div id="match" hidden>
-        <h3>What the matcher said</h3>
-        <p id="explanation"></p>
-        <ul id="concerns"></ul>
+      <div id="steps">
+        <h2>What happens when you check it</h2>
+        <ol>
+          <li><small>AI model</small><h3>Read</h3><p>Turns the PDF into fields. Plain code compares them with the page.</p></li>
+          <li><small>AI model</small><h3>Match</h3><p>Finds the order and pairs up each line. It can look, but it can't pay.</p></li>
+          <li class="code"><small>Plain code</small><h3>Decide</h3><p>Checks every payment rule. If one fails, a person gets the invoice.</p></li>
+        </ol>
       </div>
-      <div id="read" hidden>
-        <h3>What the reader found</h3>
-        <dl id="fields"></dl>
-        <div class="scroll">
-          <table>
-            <thead><tr><th>Item</th><th>Quantity</th><th>Unit price</th><th>Amount</th></tr></thead>
-            <tbody id="lines"></tbody>
-          </table>
+
+      <section id="result" tabindex="-1" aria-labelledby="outcome" hidden>
+        <div id="verdict">
+          <h2 id="outcome"></h2>
+          <ul id="reasons"></ul>
+          <p id="paid" hidden>Every payment rule passed. The payment is simulated.</p>
         </div>
-      </div>
-      <p id="cost" class="note"></p>
+        <div id="match" hidden>
+          <h3>What the matcher said</h3>
+          <p id="explanation"></p>
+          <ul id="concerns"></ul>
+        </div>
+        <div id="read" hidden>
+          <h3>What the reader found</h3>
+          <dl id="fields"></dl>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead>
+              <tbody id="lines"></tbody>
+            </table>
+          </div>
+        </div>
+        <p id="cost"></p>
+      </section>
     </section>
   </main>
+
+  <footer>
+    <p>The company, its records and the payments are all made up.</p>
+    <p>Built by <a href="https://github.com/noahemery">Noah Emery</a></p>
+  </footer>
 </body>
 </html>
