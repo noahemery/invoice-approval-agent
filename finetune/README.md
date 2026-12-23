@@ -2,7 +2,7 @@
 
 Trains a small open model, [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-2B), to turn an invoice into the same fields the agent's reader returns. Then it compares that model with Claude on the same invoices.
 
-**Status:** the code runs from start to finish with the real Qwen3.5 2B on a handful of invoices, on a CPU. It hasn't run on a GPU yet, and no full training run has happened, so there are no results.
+**Status:** a 200-invoice trial of Qwen3.5 2B finished on an RTX 3060 Ti in 4.7 minutes, using 6.9 GB of its 8 GB. By that pace a full run takes about 6 hours. None has happened yet, so there are no results.
 
 It is a separate project from the agent because its packages take up about 6 GB.
 
@@ -10,10 +10,10 @@ It is a separate project from the agent because its packages take up about 6 GB.
 
 | GPU memory | Model | Why |
 | --- | --- | --- |
-| 8 GB, such as an RTX 3060 Ti | Qwen3.5 2B, the default | Needs about 5 GB |
+| 8 GB, such as an RTX 3060 Ti | Qwen3.5 2B, the default | The trial used 6.9 GB |
 | 16 GB or more | Qwen3.5 4B, with `--model Qwen/Qwen3.5-4B` | Needs about 10 GB |
 
-The memory figures are [Unsloth's](https://unsloth.ai/docs/zh/mo-xing/qwen3.5/fine-tune.md), for its own training tool, so the trial below checks them for this code. The weights alone take 3.5 GB for 2B and 7.8 GB for 4B. Squeezing the 4B model into 8 GB would take 4-bit training, which the same page advises against for Qwen3.5 because it loses too much accuracy.
+The 4B figure is [Unsloth's](https://unsloth.ai/docs/zh/mo-xing/qwen3.5/fine-tune.md), for its own training tool. The 2B model used more here than the 5 GB listed there, so expect the same of 4B. The weights alone take 3.5 GB for 2B and 7.8 GB for 4B. Squeezing the 4B model into 8 GB would take 4-bit training, which the same page advises against for Qwen3.5 because it loses too much accuracy.
 
 ## Run it
 
@@ -43,7 +43,14 @@ You need an NVIDIA GPU, a current driver and [uv](https://docs.astral.sh/uv/). `
 
    The last line shows the minutes and GPU memory it took. The full run is 75 times as much training, so multiply the minutes by 75. If it runs out of memory, add `--model Qwen/Qwen3.5-0.8B`.
 
-3. Train. Keep the computer from going to sleep. If it stops partway, run the same command with `--resume`. It carries on from the end of the last full epoch, and there are three.
+3. See how well the untrained model reads before spending hours on training. If it already gets nearly every invoice right, training on this set has little to add.
+
+   ```sh
+   uv run python read_local.py --data ../data/practice --out runs/untrained-practice.jsonl
+   uv run python compare.py --data ../data/practice --gpu-dollars-per-hour <price> runs/untrained-practice.jsonl
+   ```
+
+4. Train. Keep the computer from going to sleep. If it stops partway, run the same command with `--resume`. It carries on from the end of the last full epoch, and there are three.
 
    ```sh
    uv run python train.py --data ../data/train --out runs/first
@@ -51,7 +58,7 @@ You need an NVIDIA GPU, a current driver and [uv](https://docs.astral.sh/uv/). `
 
    The log may say that `flash-linear-attention` is missing. The results are still right, but reading and training are slower.
 
-4. Try the comparison on 10 practice invoices and read the results. `read_claude.py` costs money and needs `ANTHROPIC_API_KEY`. It uses Haiku 5.5, reads 10 invoices and stops at $1 unless you ask for more. Use what the GPU really costs per hour.
+5. Try the comparison on 10 practice invoices and read the results. `read_claude.py` costs money and needs `ANTHROPIC_API_KEY`. It uses Haiku 5.5, reads 10 invoices and stops at $1 unless you ask for more. Use what the GPU really costs per hour.
 
    ```sh
    uv run python read_claude.py --data ../data/practice --out runs/haiku-practice.jsonl
@@ -60,7 +67,7 @@ You need an NVIDIA GPU, a current driver and [uv](https://docs.astral.sh/uv/). `
        runs/haiku-practice.jsonl runs/first-practice.jsonl
    ```
 
-5. Run the final comparison once, when everything else is settled. Opus costs about 40 times as much per token as Haiku.
+6. Run the final comparison once, when everything else is settled. Opus costs about 40 times as much per token as Haiku.
 
    ```sh
    uv run python read_claude.py --data ../data/heldout --limit 60 --model claude-opus-5-6 --out runs/opus.jsonl

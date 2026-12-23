@@ -88,6 +88,16 @@ def test_a_set_with_training_vendors_is_refused() -> None:
         )
 
 
+def test_loading_a_model_does_not_download_speedups(
+    tiny_model: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def download(*_: object, **__: object) -> None:
+        raise AssertionError("tried to download a speed-up")
+
+    monkeypatch.setattr("transformers.modeling_utils.kernelize", download)
+    train.load_model(str(tiny_model))
+
+
 def test_a_missing_gpu_stops_the_run(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("torch.cuda.is_available", lambda: False)
     with pytest.raises(SystemExit, match="can't find an NVIDIA GPU"):
