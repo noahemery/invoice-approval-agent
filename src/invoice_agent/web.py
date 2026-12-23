@@ -25,8 +25,9 @@ log = logging.getLogger(__name__)
 
 # Lambda accepts 6 MB per request, and a PDF grows by a third on the way in.
 MAX_PDF_BYTES = 4_000_000
-# Shorter than the Lambda timeout in deploy/app.yaml, so visitors get an answer.
-PIPELINE_SECONDS = 270
+# The pipeline stops itself within about 7 minutes. This is a backstop, kept under the
+# Lambda timeout in deploy/app.yaml so visitors still get an answer.
+PIPELINE_SECONDS = 540
 
 REASON_TEXT: dict[Reason, str] = {
     Reason.VENDOR_UNKNOWN: "The vendor isn't in the company's records.",

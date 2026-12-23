@@ -21,7 +21,7 @@ Resources:
       Architectures: [x86_64]
       Role: !Sub arn:${AWS::Partition}:iam::${AWS::AccountId}:role/invoice-agent-function
       MemorySize: 1024
-      Timeout: 300
+      Timeout: 600
       Environment:
         Variables:
           SECRETS_PATH: /invoice-agent
