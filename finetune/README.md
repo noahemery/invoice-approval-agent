@@ -31,18 +31,22 @@ You need an NVIDIA GPU and [uv](https://docs.astral.sh/uv/). The first run downl
    uv run python train.py --data ../data/train --out runs/first
    ```
 
-4. Read the test invoices with each model. The two Claude commands cost money and need `ANTHROPIC_API_KEY`.
+4. Try the comparison on 10 practice invoices and read the results. `read_claude.py` costs money and needs `ANTHROPIC_API_KEY`. It uses Haiku 5.5 and 10 invoices unless you ask for more. Use what the GPU really costs per hour.
 
    ```sh
-   uv run python read_claude.py --data ../data/heldout --model claude-opus-5-6 --out runs/opus.jsonl
-   uv run python read_claude.py --data ../data/heldout --model claude-haiku-5-5 --out runs/haiku.jsonl
-   uv run python read_local.py --data ../data/heldout --out runs/untrained.jsonl
-   uv run python read_local.py --data ../data/heldout --adapter runs/first --out runs/first.jsonl
+   uv run python read_claude.py --data ../data/practice --out runs/haiku-practice.jsonl
+   uv run python read_local.py --data ../data/practice --adapter runs/first --out runs/first-practice.jsonl
+   uv run python compare.py --data ../data/practice --limit 10 --gpu-dollars-per-hour <price> \
+       runs/haiku-practice.jsonl runs/first-practice.jsonl
    ```
 
-5. Compare them. Use what the GPU really costs per hour.
+5. Run the final comparison once, when everything else is settled. Opus costs about 40 times as much per token as Haiku.
 
    ```sh
+   uv run python read_claude.py --data ../data/heldout --limit 60 --model claude-opus-5-6 --out runs/opus.jsonl
+   uv run python read_claude.py --data ../data/heldout --limit 60 --out runs/haiku.jsonl
+   uv run python read_local.py --data ../data/heldout --out runs/untrained.jsonl
+   uv run python read_local.py --data ../data/heldout --adapter runs/first --out runs/first.jsonl
    uv run python compare.py --data ../data/heldout --gpu-dollars-per-hour <price> \
        runs/opus.jsonl runs/haiku.jsonl runs/untrained.jsonl runs/first.jsonl
    ```

@@ -1,6 +1,7 @@
-"""Read the same invoices with Claude, to compare against. This calls the paid API.
+"""Read the same invoices with Claude, to compare against. This calls the paid API,
+so it reads 10 invoices unless you ask for more.
 
-uv run python read_claude.py --data ../data/heldout --model claude-haiku-5-5 --out runs/haiku.jsonl
+uv run python read_claude.py --data ../data/practice --out runs/haiku-practice.jsonl
 """
 
 import argparse
@@ -72,7 +73,7 @@ def read(args: argparse.Namespace, client: anthropic.Anthropic) -> None:
     if any(reading.model != name for reading in done):
         raise SystemExit(f"{args.out} holds readings from another model")
     finished = {reading.case_id for reading in done}
-    for case in load_cases(args.data):
+    for case in load_cases(args.data)[: args.limit]:
         if case.id in finished:
             continue
         pdf = (args.data / case.pdf).read_bytes()
@@ -84,7 +85,10 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description="Read invoices with Claude.")
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--model", required=True)
+    parser.add_argument(
+        "--model", default="claude-haiku-5-5", help="Opus costs about 40 times as much per token"
+    )
+    parser.add_argument("--limit", type=int, default=10, help="read only the first N invoices")
     parser.add_argument(
         "--send",
         choices=["pdf", "text"],

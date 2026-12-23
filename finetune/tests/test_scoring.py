@@ -7,7 +7,7 @@ from typing import Any
 
 import pytest
 import read_claude
-from compare import FIELDS, likely_range, report, score
+from compare import FIELDS, likely_range, main, report, score
 from conftest import make_case, write_set
 from prompt import INSTRUCTIONS, answer, parse_answer, pdf_text
 from readings import Reading, load_readings, make_reading
@@ -161,6 +161,21 @@ def test_claude_readings_resume_without_paying_twice(tmp_path: Path) -> None:
     args.model = "claude-haiku-5-5"
     with pytest.raises(SystemExit, match="another model"):
         read_claude.read(args, client)
+
+
+def test_paid_runs_are_small_unless_asked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cases = [make_case(number, "Birch & Co") for number in range(1, 13)]
+    data, out = write_set(tmp_path / "set", cases), tmp_path / "haiku.jsonl"
+    client: Any = FakeClaude(answer(cases[0].truth))
+    read_claude.read(read_claude.parse_args(["--data", str(data), "--out", str(out)]), client)
+    assert [request["model"] for request in client.requests] == ["claude-haiku-5-5"] * 10
+
+    with pytest.raises(SystemExit, match="exactly once"):
+        main(["--data", str(data), str(out)])
+    main(["--data", str(data), "--limit", "10", str(out)])
+    assert "1 of 10" in capsys.readouterr().out
 
 
 def test_a_refusal_counts_as_a_miss_and_is_still_billed(tmp_path: Path) -> None:

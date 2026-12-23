@@ -150,13 +150,17 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("readings", type=Path, nargs="+", help="the first one is the baseline")
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--gpu-dollars-per-hour", type=Decimal)
+    parser.add_argument("--limit", type=int, help="score only the first N invoices")
     args = parser.parse_args(argv)
-    cases = load_cases(args.data)
-    print(
-        report(
-            [score(cases, load_readings(path), args.gpu_dollars_per_hour) for path in args.readings]
-        )
-    )
+    cases = load_cases(args.data)[: args.limit]
+    wanted = {case.id for case in cases}
+    scores = []
+    for path in args.readings:
+        readings = load_readings(path)
+        if args.limit:
+            readings = [reading for reading in readings if reading.case_id in wanted]
+        scores.append(score(cases, readings, args.gpu_dollars_per_hour))
+    print(report(scores))
 
 
 if __name__ == "__main__":
