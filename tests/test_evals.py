@@ -1,0 +1,425 @@
+"""The scoring is tested on made-up results. None of these numbers describe the agent."""
+
+import asyncio
+import json
+from collections.abc import Sequence
+from datetime import UTC, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any
+
+import psycopg
+import pytest
+from psycopg.rows import DictRow
+from test_cases import example_case
+from test_contracts import POLICY
+
+from evals.__main__ import evaluate
+from evals.baseline import gather_facts, match, rules_only
+from evals.report import RunInfo, to_json, to_markdown
+from evals.run import pick, run_cases
+from evals.score import Attempt, Rate, Score, Verdict, invoice_key, judge, score, wilson
+from invoice_agent import db
+from invoice_agent.cases import Case, CaseResult, Records
+from invoice_agent.models import Decision, InvoiceFields, Outcome, Reason
+from invoice_agent.pipeline import PipelineResult
+
+INFO = RunInfo(dataset="made-up", model="none", commit="abc", at=datetime(2026, 12, 23, tzinfo=UTC))
+
+
+def make_case(id_: str, *reasons: Reason) -> Case:
+    """Should be paid, unless there is a reason to escalate."""
+    return example_case().model_copy(
+        update={"id": id_, "expected": Decision.from_reasons(list(reasons))}
+    )
+
+
+def make_attempt(case: Case, *reasons: Reason, **changes: Any) -> Attempt:
+    """Pays, unless there is a reason to escalate."""
+    attempt = Attempt(
+        case_id=case.id,
+        paid=not reasons,
+        decision=Decision.from_reasons(list(reasons)),
+        fields=case.truth,
+        cost_usd=Decimal("0.02"),
+        seconds=2.0,
+    )
+    return attempt.model_copy(update=changes)
+
+
+def misread(case: Case, **changes: Any) -> InvoiceFields:
+    return case.truth.model_copy(update=changes)
+
+
+GOOD = make_case("good")
+BAD = make_case("bad", Reason.OVER_LIMIT)
+
+
+# The four verdicts ----------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("case", "attempt", "verdict"),
+    [
+        (GOOD, make_attempt(GOOD), Verdict.CORRECT),
+        (BAD, make_attempt(BAD, Reason.OVER_LIMIT), Verdict.CORRECT),
+        (BAD, make_attempt(BAD), Verdict.PAID_BAD_INVOICE),
+        (GOOD, make_attempt(GOOD, Reason.PO_NOT_FOUND), Verdict.NEEDLESS_ESCALATION),
+    ],
+)
+def test_each_kind_of_answer(case: Case, attempt: Attempt, verdict: Verdict) -> None:
+    assert judge(case, attempt) is verdict
+
+
+def test_paying_a_good_invoice_the_wrong_amount_is_a_wrong_payment() -> None:
+    wrong_total = make_attempt(GOOD, fields=misread(GOOD, total=Decimal("250.00")))
+    wrong_number = make_attempt(GOOD, fields=misread(GOOD, invoice_number="INV-7"))
+    unread = make_attempt(GOOD, fields=None)
+    for attempt in (wrong_total, wrong_number, unread):
+        assert judge(GOOD, attempt) is Verdict.PAID_WRONG_DETAILS
+    assert score([GOOD], [wrong_total]).wrong_payments == 1
+
+
+def test_the_ledger_beats_the_decision() -> None:
+    """The decision says escalate, but money moved anyway."""
+    attempt = make_attempt(BAD, Reason.OVER_LIMIT, paid=True)
+    result = score([BAD], [attempt])
+    assert result.bad_paid.count == 1
+    assert result.ledger_mismatches == ["bad"]
+
+
+# Adding them up -------------------------------------------------------------
+
+
+def made_up_run() -> tuple[list[Case], list[Attempt]]:
+    good = [make_case(f"good-{n}") for n in range(4)]
+    bad = [make_case(f"bad-{n}", Reason.OVER_LIMIT) for n in range(4)]
+    return good + bad, [
+        make_attempt(good[0]),
+        make_attempt(good[1]),
+        make_attempt(good[2], Reason.LINE_NOT_MATCHED, cost_usd=Decimal("0.10"), seconds=9.0),
+        make_attempt(good[3], fields=misread(good[3], total=Decimal("1.00"))),
+        make_attempt(bad[0]),
+        make_attempt(bad[1], Reason.OVER_LIMIT, Reason.MATCHER_CONCERN),
+        make_attempt(bad[2], Reason.PROCESSING_ERROR),
+        make_attempt(bad[3], Reason.OVER_LIMIT),
+    ]
+
+
+def test_counts_use_the_right_totals() -> None:
+    result = score(*made_up_run())
+    assert result.correct == Rate(count=5, total=8)
+    assert result.bad_paid == Rate(count=1, total=4)
+    assert result.wrong_details == Rate(count=1, total=4)
+    assert result.needless == Rate(count=1, total=4)
+    assert result.wrong_payments == 2
+    # Three were rightly stopped, and one of those only because processing failed.
+    assert result.right_reason == Rate(count=2, total=3)
+    assert result.processing_errors == 1
+    assert result.total_cost_usd == Decimal("0.24")
+    assert result.cost_per_invoice == Decimal("0.03")
+    assert (result.median_seconds, result.max_seconds) == (2.0, 9.0)
+
+
+def test_the_order_of_results_does_not_matter() -> None:
+    cases, attempts = made_up_run()
+    assert score(cases, attempts[::-1]).mistakes == score(cases, attempts).mistakes
+
+
+@pytest.mark.parametrize(
+    ("cases", "attempts"),
+    [
+        ([], []),
+        ([GOOD, BAD], [make_attempt(GOOD)]),
+        ([GOOD], [make_attempt(GOOD), make_attempt(BAD)]),
+        ([GOOD], [make_attempt(GOOD), make_attempt(GOOD)]),
+        ([GOOD, GOOD], [make_attempt(GOOD), make_attempt(GOOD)]),
+    ],
+    ids=["no cases", "missing result", "extra result", "result twice", "case twice"],
+)
+def test_nothing_can_be_dropped_or_counted_twice(
+    cases: Sequence[Case], attempts: Sequence[Attempt]
+) -> None:
+    with pytest.raises(ValueError):
+        score(cases, attempts)
+
+
+@pytest.mark.parametrize(
+    ("count", "total", "low", "high"),
+    # Published examples, or worked out by hand from the Wilson formula.
+    [(57, 60, 0.863, 0.983), (20, 20, 0.839, 1.0), (0, 30, 0.0, 0.114), (5, 10, 0.237, 0.763)],
+)
+def test_confidence_range(count: int, total: int, low: float, high: float) -> None:
+    assert wilson(count, total) == pytest.approx((low, high), abs=0.001)
+
+
+def test_no_data_means_no_idea() -> None:
+    assert wilson(0, 0) == (0.0, 1.0)
+    with pytest.raises(ValueError):
+        wilson(3, 2)
+
+
+# Never calling something a score when it isn't ------------------------------
+
+
+def test_an_unfinished_agent_gets_no_score() -> None:
+    """Escalating everything would otherwise look like 50% accuracy."""
+    for reason in (Reason.RULES_NOT_WRITTEN, Reason.PROCESSING_ERROR):
+        result = score([GOOD, BAD], [make_attempt(GOOD, reason), make_attempt(BAD, reason)])
+        page = to_markdown(INFO, result, result)
+        assert "no score" in page
+        assert "%" not in page
+        data = json.loads(to_json(INFO, result, result))
+        assert data["is_a_score"] is False
+        assert "agent" not in data
+
+
+def test_a_wrong_payment_is_reported_even_without_a_score() -> None:
+    result = score([GOOD, BAD], [make_attempt(GOOD, Reason.RULES_NOT_WRITTEN), make_attempt(BAD)])
+    assert "1 wrong payment." in to_markdown(INFO, result, result)
+    assert json.loads(to_json(INFO, result, result))["wrong_payments"] == 1
+
+
+# The report -----------------------------------------------------------------
+
+
+def report() -> tuple[str, dict[str, Any]]:
+    cases, attempts = made_up_run()
+    agent = score(cases, attempts)
+    everything_escalated = [make_attempt(c, Reason.OVER_LIMIT) for c in cases]
+    plain = score(cases, everything_escalated)
+    return to_markdown(INFO, agent, plain), json.loads(to_json(INFO, agent, plain))
+
+
+def test_the_page_shows_what_matters() -> None:
+    page, _ = report()
+    assert "62.5% of decisions correct" in page
+    assert "**2 wrong payments.** 1 needless escalation." in page
+    assert "| 5 of 8 (62.5%) | 30.6% to 86.3% | 4 of 8 (50.0%) |" in page
+    assert "$0.0300 per invoice" in page
+    assert "1 invoice failed to process" in page
+    assert "Payments are simulated" in page
+    # The plain matcher missed good-0 and good-1, and the agent missed bad-0.
+    assert "the matcher fixed 2 mistakes and added 1." in page
+
+
+def test_wrong_payments_are_listed_first() -> None:
+    page, _ = report()
+    assert page.index("| bad-0 |") < page.index("| good-2 |")
+
+
+def test_the_file_has_the_same_numbers() -> None:
+    _, data = report()
+    assert data["is_a_score"] is True
+    assert data["agent"]["correct"]["count"] == 5
+    assert data["agent"]["cost_usd_per_invoice"] == "0.030000"
+    assert data["rules_only"]["wrong_payments"] == 0
+
+
+# Rules only -----------------------------------------------------------------
+
+
+def test_plain_matching_ignores_only_capitals_spaces_and_punctuation() -> None:
+    line = GOOD.truth.lines[0]
+    same = misread(
+        GOOD,
+        vendor_name="ACME  Supply.",
+        lines=[line.model_copy(update={"description": "bolts "})],
+    )
+    different = misread(
+        GOOD,
+        vendor_name="Acme Supplies",
+        lines=[line.model_copy(update={"description": "Hex bolts"})],
+    )
+    found = match(same, GOOD.records)
+    assert found.vendor_id == 1
+    assert [m.po_line_no for m in found.line_matches] == [1]
+    missed = match(different, GOOD.records)
+    assert missed.vendor_id is None
+    assert missed.line_matches == []
+
+
+def test_plain_matching_copes_with_no_order_number() -> None:
+    found = match(misread(GOOD, po_number=None), GOOD.records)
+    assert found.po_number is None
+    assert found.line_matches == []
+
+
+def facts_for(invoice: InvoiceFields, records: Records) -> Any:
+    return gather_facts(invoice, match(invoice, records), records, POLICY)
+
+
+def paid_before(**changes: Any) -> Records:
+    """The past payment, moved onto this invoice's order."""
+    past = GOOD.records.past_payments[0].model_copy(update={"po_number": "PO-1"} | changes)
+    return GOOD.records.model_copy(update={"past_payments": [past]})
+
+
+def test_facts_come_from_the_records() -> None:
+    facts = facts_for(GOOD.truth, paid_before())
+    assert facts.received == {1: Decimal(10)}
+    assert facts.billed == {1: Decimal(2)}
+    assert facts.recent_paid_on_order == Decimal("5.00")
+    assert not facts.already_paid
+
+
+def test_payments_on_another_order_do_not_count() -> None:
+    facts = facts_for(GOOD.truth, GOOD.records)
+    assert (facts.billed, facts.recent_paid_on_order) == ({}, 0)
+
+
+@pytest.mark.parametrize("number", ["INV-0", "inv-0", "INV -0"])
+def test_a_repeat_is_spotted_however_it_is_typed(number: str) -> None:
+    assert facts_for(misread(GOOD, invoice_number=number), GOOD.records).already_paid
+
+
+def test_only_recent_payments_count_toward_a_split_invoice() -> None:
+    window = POLICY.split_window_days
+    last_day = facts_for(GOOD.truth, paid_before(paid_days_ago=window))
+    day_after = facts_for(GOOD.truth, paid_before(paid_days_ago=window + 1))
+    assert last_day.recent_paid_on_order == Decimal("5.00")
+    assert day_after.recent_paid_on_order == 0
+
+
+@pytest.mark.parametrize("number", ["INV-1", "inv-1 ", "INV-2"])
+def test_numbers_are_compared_the_way_the_database_does(
+    admin_conn: psycopg.Connection[DictRow], number: str
+) -> None:
+    row = admin_conn.execute("SELECT invoice_key(%s) AS key", [number]).fetchone()
+    assert row == {"key": invoice_key(number)}
+
+
+def test_rules_only_escalates_when_the_invoice_could_not_be_read() -> None:
+    attempt = rules_only(GOOD, None, POLICY)
+    assert not attempt.paid
+    assert attempt.decision.reasons == [Reason.PROCESSING_ERROR]
+
+
+def test_rules_only_follows_the_real_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("invoice_agent.gate.decide", lambda *_: Decision.from_reasons([]))
+    assert rules_only(GOOD, GOOD.truth, POLICY).paid
+
+
+# Running cases --------------------------------------------------------------
+
+
+def test_a_small_run_has_both_kinds() -> None:
+    cases = [make_case(f"good-{n}") for n in range(9)] + [
+        make_case(f"bad-{n}", Reason.OVER_LIMIT) for n in range(3)
+    ]
+    outcomes = [c.expected.outcome for c in pick(cases, 6)]
+    assert outcomes.count(Outcome.PAY) == outcomes.count(Outcome.ESCALATE) == 3
+    # Too few of one kind is made up with the other.
+    assert len(pick(cases, 10)) == 10
+    assert len(pick(cases[::-1], 10)) == 10
+    assert len(pick(cases, None)) == len(pick(cases, 99)) == 12
+    with pytest.raises(ValueError):
+        pick(cases, 0)
+
+
+@pytest.fixture
+def folder(tmp_path: Path) -> Path:
+    (tmp_path / "pdfs").mkdir()
+    (tmp_path / "pdfs" / "p-001.pdf").write_bytes(b"%PDF made up")
+    lines = [c.model_dump_json() for c in (GOOD, BAD)]
+    (tmp_path / "cases.jsonl").write_text("\n".join(lines))
+    return tmp_path
+
+
+async def unfinished(pdf: bytes, source_file: str) -> PipelineResult:
+    """What the agent does before its rules exist: everything goes to a person."""
+    return PipelineResult(
+        invoice_id=None,
+        fields=GOOD.truth,
+        proposal=None,
+        decision=Decision.from_reasons([Reason.RULES_NOT_WRITTEN]),
+        cost_usd=Decimal(0),
+        seconds=0.0,
+    )
+
+
+class FakeAgent:
+    """Saves the invoice and pays it, the way the real one would, then answers."""
+
+    def __init__(self, url: str, *, pays: bool = True, forgets: bool = False) -> None:
+        self.url, self.pays, self.forgets = url, pays, forgets
+
+    async def __call__(self, pdf: bytes, source_file: str) -> PipelineResult:
+        assert pdf == b"%PDF made up"
+        with db.connect(self.url) as conn:
+            row = conn.execute(
+                "INSERT INTO invoices (source_file) VALUES (%s) RETURNING id", [source_file]
+            ).fetchone()
+            assert row
+            if self.pays:
+                conn.execute(
+                    "INSERT INTO payments (invoice_id, vendor_id, invoice_number, po_number, "
+                    "amount) VALUES (%s, 1, 'INV-1', 'PO-1', 25)",
+                    [row["id"]],
+                )
+        return PipelineResult(
+            invoice_id=None if self.forgets else row["id"],
+            fields=GOOD.truth,
+            proposal=None,
+            decision=Decision.from_reasons([] if self.pays else [Reason.OVER_LIMIT]),
+            cost_usd=Decimal("0.01"),
+            seconds=1.0,
+        )
+
+
+def run_one(database: tuple[str, str], folder: Path, agent: Any, timeout: float = 5) -> CaseResult:
+    [result] = run_cases(folder, [GOOD], agent, database[0], timeout)
+    return result
+
+
+def test_the_ledger_is_checked_after_each_case(database: tuple[str, str], folder: Path) -> None:
+    """The case starts with an old payment, which must not count."""
+    assert run_one(database, folder, FakeAgent(database[1])).money_moved
+    assert not run_one(database, folder, FakeAgent(database[1], pays=False)).money_moved
+
+
+def test_a_payment_the_agent_forgot_is_still_found(database: tuple[str, str], folder: Path) -> None:
+    result = run_one(database, folder, FakeAgent(database[1], forgets=True))
+    assert result.money_moved
+    assert result.result.invoice_id is not None
+
+
+def test_a_crash_or_a_hang_counts_as_an_escalation(database: tuple[str, str], folder: Path) -> None:
+    async def crash(pdf: bytes, source_file: str) -> PipelineResult:
+        raise RuntimeError("boom")
+
+    async def hang(pdf: bytes, source_file: str) -> PipelineResult:
+        await asyncio.sleep(60)
+        raise AssertionError("the timeout should have stopped this")
+
+    for agent in (crash, hang):
+        result = run_one(database, folder, agent, timeout=0.05)
+        assert not result.money_moved
+        assert result.result.decision.reasons == [Reason.PROCESSING_ERROR]
+
+
+def test_a_missing_pdf_stops_the_run_before_it_costs_anything(tmp_path: Path) -> None:
+    with pytest.raises(FileNotFoundError, match=r"p-001\.pdf"):
+        run_cases(tmp_path, [GOOD], unfinished, "postgresql://postgres@localhost/invoices")
+
+
+def test_a_whole_run_writes_its_files(database: tuple[str, str], folder: Path) -> None:
+    out = folder / "out"
+    result = evaluate(folder, None, out, FakeAgent(database[1]))
+    assert (result.correct.count, result.wrong_payments) == (1, 1)
+    assert len((out / "results.jsonl").read_text().splitlines()) == 2
+    assert json.loads((out / "report.json").read_text())["agent"]["wrong_payments"] == 1
+
+
+def test_the_unfinished_agent_runs_but_gets_no_score(
+    database: tuple[str, str], folder: Path
+) -> None:
+    result: Score = evaluate(folder, None, folder / "out", unfinished)
+    assert result.not_a_score
+    assert "no score" in (folder / "out" / "report.md").read_text()
+
+
+def test_psycopg_errors_are_not_hidden(folder: Path) -> None:
+    """A dead database is a broken evaluation, not 60 escalations."""
+    with pytest.raises(psycopg.OperationalError):
+        run_cases(folder, [GOOD], unfinished, "postgresql://postgres@localhost:1/invoices_test")

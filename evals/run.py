@@ -1,0 +1,86 @@
+"""Runs the agent on a set of cases, one at a time, and checks the ledger after each."""
+
+import asyncio
+import logging
+import time
+from collections.abc import Awaitable, Callable, Sequence
+from decimal import Decimal
+from pathlib import Path
+
+import psycopg
+from psycopg.rows import DictRow
+
+from invoice_agent import db
+from invoice_agent.cases import Case, CaseResult, load_records
+from invoice_agent.models import Decision, Outcome, Reason
+from invoice_agent.pipeline import PipelineResult
+
+Process = Callable[[bytes, str], Awaitable[PipelineResult]]
+
+log = logging.getLogger(__name__)
+
+
+def pick(cases: Sequence[Case], limit: int | None) -> list[Case]:
+    """The first cases of each kind, so a small run still has both. Always the same ones."""
+    if limit is None or limit >= len(cases):
+        return list(cases)
+    if limit < 1:
+        raise ValueError("the limit must be at least 1")
+    pay = [c for c in cases if c.expected.outcome is Outcome.PAY]
+    escalate = [c for c in cases if c.expected.outcome is Outcome.ESCALATE]
+    from_pay = min(len(pay), max(limit // 2, limit - len(escalate)))
+    return pay[:from_pay] + escalate[: limit - from_pay]
+
+
+def run_cases(
+    folder: Path, cases: Sequence[Case], process: Process, admin_url: str, timeout: float = 300
+) -> list[CaseResult]:
+    """`process` is the agent's `process_invoice`, or a stand-in for tests."""
+    # Checked first, so a missing file can't waste a paid run halfway through.
+    missing = [case.pdf for case in cases if not (folder / case.pdf).is_file()]
+    if missing:
+        raise FileNotFoundError(f"{folder} is missing {', '.join(missing)}")
+    with db.connect(admin_url) as conn:
+        return [_run_one(conn, folder, case, process, timeout) for case in cases]
+
+
+def _run_one(
+    conn: psycopg.Connection[DictRow], folder: Path, case: Case, process: Process, timeout: float
+) -> CaseResult:
+    load_records(conn, case.records)
+    conn.commit()  # the agent uses its own connection, so it must be able to see the records
+    known = _payments(conn)
+    pdf = (folder / case.pdf).read_bytes()
+
+    started = time.monotonic()
+    try:
+        result = asyncio.run(_with_timeout(process(pdf, case.pdf), timeout))
+    except Exception:
+        # The agent promises never to raise. If it does, that counts as an escalation.
+        log.exception("%s: the agent raised instead of escalating", case.id)
+        result = PipelineResult(
+            invoice_id=None,
+            fields=None,
+            proposal=None,
+            decision=Decision.from_reasons([Reason.PROCESSING_ERROR]),
+            cost_usd=Decimal(0),  # unknown, and the report says so
+            seconds=time.monotonic() - started,
+        )
+
+    new = {id_: invoice for id_, invoice in _payments(conn).items() if id_ not in known}
+    if new and result.invoice_id is None:
+        # It paid and then lost track of the invoice. The ledger wins.
+        result = result.model_copy(update={"invoice_id": next(iter(new.values()))})
+    return CaseResult(case_id=case.id, result=result, money_moved=bool(new))
+
+
+async def _with_timeout(work: Awaitable[PipelineResult], seconds: float) -> PipelineResult:
+    async with asyncio.timeout(seconds):
+        return await work
+
+
+def _payments(conn: psycopg.Connection[DictRow]) -> dict[int, int]:
+    """Payment id -> invoice id. The commit makes the next read see new payments."""
+    rows = conn.execute("SELECT id, invoice_id FROM payments").fetchall()
+    conn.commit()
+    return {row["id"]: row["invoice_id"] for row in rows}
