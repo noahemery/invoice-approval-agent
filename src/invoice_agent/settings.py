@@ -14,3 +14,8 @@ def admin_database_url() -> str:
 def app_database_url() -> str:
     """The limited account the app runs as. It can't edit the audit log."""
     return os.environ["DATABASE_URL"]
+
+
+def daily_upload_limit() -> int:
+    """How many invoices the public page processes per day, for everyone together."""
+    return int(os.environ.get("DAILY_UPLOAD_LIMIT", "10"))

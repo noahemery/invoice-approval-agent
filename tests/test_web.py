@@ -1,0 +1,141 @@
+from collections.abc import Iterator
+from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
+from pathlib import Path
+
+import pytest
+from starlette.testclient import TestClient
+from test_contracts import clean_facts
+
+from invoice_agent import db, web
+from invoice_agent.models import Decision, Reason
+from invoice_agent.pipeline import PipelineResult
+
+PDF = b"%PDF-1.7 pretend"
+HEADERS = {"content-type": "application/pdf"}
+
+
+@pytest.fixture
+def client(database: tuple[str, str]) -> Iterator[TestClient]:
+    """The page with no uploads counted yet."""
+    with db.connect(database[0]) as conn:
+        conn.execute("TRUNCATE daily_uploads")
+    yield TestClient(web.app)
+    with db.connect(database[0]) as conn:
+        conn.execute("TRUNCATE daily_uploads")
+
+
+@pytest.fixture
+def pipeline_calls(monkeypatch: pytest.MonkeyPatch) -> list[bytes]:
+    """Replace the pipeline with one that pays, and record what reached it."""
+    calls: list[bytes] = []
+
+    async def pay(pdf: bytes, source_file: str) -> PipelineResult:
+        calls.append(pdf)
+        facts = clean_facts()
+        return PipelineResult(
+            invoice_id=1,
+            fields=facts.invoice,
+            proposal=facts.proposal,
+            decision=Decision.from_reasons([]),
+            cost_usd=Decimal("0.05"),
+            seconds=1.5,
+        )
+
+    monkeypatch.setattr(web, "process_invoice", pay)
+    return calls
+
+
+def test_the_page_loads(client: TestClient) -> None:
+    page = client.get("/")
+    assert "Invoice approval agent" in page.text
+    assert "default-src 'self'" in page.headers["content-security-policy"]
+    assert client.get("/page.js").status_code == 200
+    assert client.get("/page.css").status_code == 200
+
+
+def test_an_upload_shows_the_decision(client: TestClient, pipeline_calls: list[bytes]) -> None:
+    reply = client.post("/invoices", content=PDF, headers=HEADERS)
+    assert reply.status_code == 200
+    assert reply.json()["outcome"] == "pay"
+    assert reply.json()["fields"]["total"] == "25.00"
+    assert pipeline_calls == [PDF]
+
+
+@pytest.mark.parametrize(
+    ("body", "content_type", "status"),
+    [
+        (PDF, "text/plain", 415),
+        (b"<html>", "application/pdf", 415),
+        (b"", "application/pdf", 415),
+        (PDF + b"x" * web.MAX_PDF_BYTES, "application/pdf", 413),
+    ],
+)
+def test_a_bad_file_never_reaches_a_model_or_uses_up_the_limit(
+    client: TestClient,
+    pipeline_calls: list[bytes],
+    monkeypatch: pytest.MonkeyPatch,
+    body: bytes,
+    content_type: str,
+    status: int,
+) -> None:
+    monkeypatch.setenv("DAILY_UPLOAD_LIMIT", "1")
+    reply = client.post("/invoices", content=body, headers={"content-type": content_type})
+    assert reply.status_code == status
+    assert pipeline_calls == []
+    assert client.post("/invoices", content=PDF, headers=HEADERS).status_code == 200
+
+
+def test_uploads_stop_at_the_daily_limit(
+    client: TestClient, pipeline_calls: list[bytes], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DAILY_UPLOAD_LIMIT", "2")
+    statuses = [client.post("/invoices", content=PDF, headers=HEADERS).status_code for _ in "123"]
+    assert statuses == [200, 200, 429]
+    assert len(pipeline_calls) == 2
+
+
+def test_a_limit_of_zero_closes_uploads(
+    client: TestClient, pipeline_calls: list[bytes], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DAILY_UPLOAD_LIMIT", "0")
+    assert client.post("/invoices", content=PDF, headers=HEADERS).status_code == 429
+    assert pipeline_calls == []
+
+
+def test_visitors_at_the_same_moment_cannot_pass_the_limit(
+    client: TestClient, database: tuple[str, str]
+) -> None:
+    with ThreadPoolExecutor(8) as pool:
+        claims = list(pool.map(lambda _: web.claim_upload(database[1], 3), range(8)))
+    assert claims.count(True) == 3
+
+
+def test_nothing_runs_when_uploads_cannot_be_counted(
+    client: TestClient, pipeline_calls: list[bytes], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("DATABASE_URL", "postgresql://nobody@localhost:1/none")
+    reply = client.post("/invoices", content=PDF, headers=HEADERS)
+    assert reply.status_code == 500
+    assert "localhost" not in reply.text
+    assert pipeline_calls == []
+
+
+def test_a_crash_shows_no_details(client: TestClient, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def crash(pdf: bytes, source_file: str) -> PipelineResult:
+        raise RuntimeError("secret detail")
+
+    monkeypatch.setattr(web, "process_invoice", crash)
+    reply = client.post("/invoices", content=PDF, headers=HEADERS)
+    assert reply.status_code == 500
+    assert "secret detail" not in reply.text
+
+
+def test_every_reason_has_words_for_visitors() -> None:
+    assert set(web.REASON_TEXT) == set(Reason)
+
+
+def test_the_page_never_adds_invoice_text_as_html() -> None:
+    script = (Path(web.__file__).parent / "page" / "page.js").read_text()
+    for unsafe in ("innerHTML", "outerHTML", "insertAdjacentHTML", "document.write"):
+        assert unsafe not in script
