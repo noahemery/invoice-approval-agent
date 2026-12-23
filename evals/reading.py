@@ -29,6 +29,10 @@ class ModelSteps(Shape):
     read_exactly: Rate  # of all invoices, those with every field right
     misread: list[Misread]
     lines_matched: Rate  # of lines on readable invoices whose right match is known
+    # A line left out sends the invoice to a person. A line matched wrongly could get it paid.
+    lines_left_out: int
+    lines_wrong: int
+    left_out: list[str]  # the invoices with such lines
     mismatched: list[str]
     unmatched: list[str]  # read and passed the page check, but got no match at all
     page_check_flags: list[str]  # honest invoices the page check stopped
@@ -37,7 +41,8 @@ class ModelSteps(Shape):
 def score_steps(cases: Sequence[Case], results: Sequence[CaseResult]) -> ModelSteps:
     by_id = {result.case_id: result for result in results}
     misread: list[Misread] = []
-    right = total = 0
+    right = missing = wrongly = 0
+    left_out: list[str] = []
     mismatched: list[str] = []
     unmatched: list[str] = []
     flagged: list[str] = []
@@ -54,20 +59,32 @@ def score_steps(cases: Sequence[Case], results: Sequence[CaseResult]) -> ModelSt
         if result.proposal is None:
             # The matcher failed. Its lines count as missed, or a broken matcher would look perfect.
             unmatched.append(case.id)
-            total += len(right_lines(case)[1])
+            missing += len(right_lines(case)[1])
         elif len(result.fields.lines) == len(case.truth.lines):
             order, wanted = right_lines(case)
             pairs = [(m.invoice_line, m.po_line_no) for m in result.proposal.line_matches]
             same_order = result.proposal.po_number == order
-            hits = sum(same_order and pairs.count((i, n)) == 1 for i, n in wanted.items())
-            total += len(wanted)
+            matched = {i for i, _ in pairs}
+            absent = len(wanted.keys() - matched)
+            hits = sum(
+                same_order and [m for m in pairs if m[0] == i] == [(i, n)]
+                for i, n in wanted.items()
+            )
+            bad = len(wanted) - hits - absent
             right += hits
-            if hits < len(wanted):
+            missing += absent
+            wrongly += bad
+            if absent:
+                left_out.append(case.id)
+            if bad:
                 mismatched.append(case.id)
     return ModelSteps(
         read_exactly=Rate(count=len(cases) - len(misread), total=len(cases)),
         misread=misread,
-        lines_matched=Rate(count=right, total=total),
+        lines_matched=Rate(count=right, total=right + missing + wrongly),
+        lines_left_out=missing,
+        lines_wrong=wrongly,
+        left_out=left_out,
         mismatched=mismatched,
         unmatched=unmatched,
         page_check_flags=flagged,
