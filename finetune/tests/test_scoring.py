@@ -1,3 +1,5 @@
+import asyncio
+import json
 import re
 from datetime import date
 from decimal import Decimal
@@ -12,18 +14,20 @@ from conftest import make_case, write_set
 from prompt import INSTRUCTIONS, answer, parse_answer, pdf_text
 from readings import Reading, load_readings, make_reading
 
+from invoice_agent import reader, settings
 from invoice_agent.models import InvoiceFields
 
 
-def reading(case_id: str, fields: InvoiceFields | None, model: str = "claude-opus-5-6") -> Reading:
+def reading(
+    case_id: str, fields: InvoiceFields | None, model: str = "opus", cost: str | None = "0.006"
+) -> Reading:
     return Reading(
         model=model,
         case_id=case_id,
         fields=fields,
         problem=None if fields else "bad reply",
         seconds=2.0,
-        input_tokens=1000,
-        output_tokens=100,
+        cost_usd=Decimal(cost) if cost else None,
     )
 
 
@@ -62,9 +66,7 @@ def test_pdf_text_keeps_a_row_on_one_line(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("reply", ["", "Sure! {}", '{"vendor_name": "Birch'])
 def test_an_unusable_reply_is_a_miss_and_not_a_crash(reply: str) -> None:
-    result = make_reading(
-        model="m", case_id="t-1", reply=reply, seconds=1, input_tokens=1, output_tokens=1
-    )
+    result = make_reading(model="m", case_id="t-1", reply=reply, seconds=1)
     assert result.fields is None
     assert result.problem
 
@@ -97,12 +99,12 @@ def test_missing_or_extra_invoices_are_refused() -> None:
 
 
 def test_costs() -> None:
-    case = make_case(1, "Birch & Co")
-    claude = score([case], [reading("t-1", case.truth)], None)
-    assert claude.cost_per_invoice == Decimal("0.006")  # 1000 x $4 + 100 x $20, per million
-    local = [reading("t-1", case.truth, model="Qwen/Qwen3.5-4B")]
-    assert score([case], local, None).cost_per_invoice is None
-    assert score([case], local, Decimal("1.80")).cost_per_invoice == Decimal("0.001")
+    cases = [make_case(1, "Birch & Co"), make_case(2, "Birch & Co")]
+    claude = [reading("t-1", cases[0].truth, cost="0.004"), reading("t-2", None, cost="0.002")]
+    assert score(cases, claude, Decimal("1.80")).cost_per_invoice == Decimal("0.003")
+    local = [reading(case.id, case.truth, cost=None) for case in cases]
+    assert score(cases, local, None).cost_per_invoice is None
+    assert score(cases, local, Decimal("1.80")).cost_per_invoice == Decimal("0.001")
 
 
 def test_likely_range_matches_the_design() -> None:
@@ -116,8 +118,8 @@ def test_the_report_compares_with_the_first_model() -> None:
     haiku = score(
         cases,
         [
-            reading("t-1", cases[0].truth, "claude-haiku-5-5"),
-            reading("t-2", None, "claude-haiku-5-5"),
+            reading("t-1", cases[0].truth, "haiku", "0.00015"),
+            reading("t-2", None, "haiku", "0.00015"),
         ],
         None,
     )
@@ -130,12 +132,13 @@ def test_the_report_compares_with_the_first_model() -> None:
 class FakeClaude:
     """Stands in for the Anthropic client. Tests never call the paid API."""
 
-    def __init__(self, reply: str, stop_reason: str = "end_turn") -> None:
+    def __init__(self, invoice: InvoiceFields, stop_reason: str = "end_turn") -> None:
         self.messages = self
-        self.reply, self.stop_reason = reply, stop_reason
+        self.reply = json.dumps({"invoice": invoice.model_dump(mode="json"), "problem": None})
+        self.stop_reason = stop_reason
         self.requests: list[dict[str, Any]] = []
 
-    def create(self, **request: Any) -> Any:
+    async def create(self, **request: Any) -> Any:
         self.requests.append(request)
         return SimpleNamespace(
             content=[SimpleNamespace(type="text", text=self.reply)],
@@ -144,23 +147,31 @@ class FakeClaude:
         )
 
 
-def test_claude_readings_resume_without_paying_twice(tmp_path: Path) -> None:
+@pytest.fixture(autouse=True)
+def restore_model(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(settings, "MODEL", settings.MODEL)
+
+
+def claude_run(data: Path, out: Path, client: Any, *options: str) -> None:
+    args = read_claude.parse_args(["--data", str(data), "--out", str(out), *options])
+    asyncio.run(read_claude.read(args, client))
+
+
+def test_claude_is_read_by_the_agents_reader_and_resumes_without_paying_twice(
+    tmp_path: Path,
+) -> None:
     cases = [make_case(1, "Birch & Co"), make_case(2, "Birch & Co")]
     data, out = write_set(tmp_path / "set", cases), tmp_path / "opus.jsonl"
-    args = read_claude.parse_args(
-        ["--data", str(data), "--out", str(out), "--model", "claude-opus-5-6"]
-    )
-    client: Any = FakeClaude(answer(cases[0].truth))
-    read_claude.read(args, client)
-    read_claude.read(args, client)
-    assert len(client.requests) == 2
-    assert client.requests[0]["messages"][0]["content"][0]["type"] == "document"
-    assert [r.fields is not None for r in load_readings(out)] == [True, True]
-    assert score(cases, load_readings(out), None).cost_per_invoice == Decimal("0.01")
+    client = FakeClaude(cases[0].truth)
+    for _ in range(2):
+        claude_run(data, out, client, "--model", "claude-opus-5-6")
+    assert [request["system"] for request in client.requests] == [reader.SYSTEM] * 2
+    result = score(cases, load_readings(out), None)
+    assert result.right == {"t-1"}
+    assert result.cost_per_invoice == Decimal("0.01")  # 1500 x $4 + 200 x $20, per million
 
-    args.model = "claude-haiku-5-5"
     with pytest.raises(SystemExit, match="another model"):
-        read_claude.read(args, client)
+        claude_run(data, out, client)
 
 
 def test_paid_runs_are_small_unless_asked(
@@ -168,8 +179,8 @@ def test_paid_runs_are_small_unless_asked(
 ) -> None:
     cases = [make_case(number, "Birch & Co") for number in range(1, 13)]
     data, out = write_set(tmp_path / "set", cases), tmp_path / "haiku.jsonl"
-    client: Any = FakeClaude(answer(cases[0].truth))
-    read_claude.read(read_claude.parse_args(["--data", str(data), "--out", str(out)]), client)
+    client = FakeClaude(cases[0].truth)
+    claude_run(data, out, client)
     assert [request["model"] for request in client.requests] == ["claude-haiku-5-5"] * 10
 
     with pytest.raises(SystemExit, match="exactly once"):
@@ -178,10 +189,22 @@ def test_paid_runs_are_small_unless_asked(
     assert "1 of 10" in capsys.readouterr().out
 
 
+def test_the_dollar_limit_stops_a_run_and_counts_earlier_spending(tmp_path: Path) -> None:
+    cases = [make_case(number, "Birch & Co") for number in range(1, 6)]
+    data, out = write_set(tmp_path / "set", cases), tmp_path / "opus.jsonl"
+    client = FakeClaude(cases[0].truth)
+    options = ["--model", "claude-opus-5-6", "--max-cost", "0.02"]  # each invoice costs $0.01
+    for _ in range(2):
+        with pytest.raises(SystemExit, match=r"Stopped at \$0\.0200"):
+            claude_run(data, out, client, *options)
+    assert len(client.requests) == 2
+
+
 def test_a_refusal_counts_as_a_miss_and_is_still_billed(tmp_path: Path) -> None:
     case = make_case(1, "Birch & Co")
-    pdf = (write_set(tmp_path / "set", [case]) / case.pdf).read_bytes()
-    client: Any = FakeClaude("", stop_reason="refusal")
-    result = read_claude.read_one(client, "claude-opus-5-6", "m", case.id, pdf, "text")
-    assert (result.fields, result.problem) == (None, "stopped: refusal")
-    assert result.input_tokens == 1500
+    data, out = write_set(tmp_path / "set", [case]), tmp_path / "haiku.jsonl"
+    claude_run(data, out, FakeClaude(case.truth, stop_reason="refusal"))
+    [result] = load_readings(out)
+    assert result.fields is None
+    assert result.problem == "ModelError: stopped early: refusal"
+    assert result.cost_usd == Decimal("0.00025")

@@ -19,13 +19,6 @@ from invoice_agent.models import InvoiceFields
 
 FIELDS = tuple(InvoiceFields.model_fields)
 
-# Dollars per million tokens (input, output), from Anthropic's price list as of 2026-12-10.
-CLAUDE_PRICES = {
-    "claude-opus-5-6": (Decimal("4.00"), Decimal("20.00")),
-    "claude-sonnet-5-6": (Decimal("2.00"), Decimal("10.00")),
-    "claude-haiku-5-5": (Decimal("0.10"), Decimal("0.50")),  # prompts up to 100K tokens
-}
-
 
 @dataclass(frozen=True)
 class Score:
@@ -86,18 +79,13 @@ def score(cases: list[Case], readings: list[Reading], gpu_per_hour: Decimal | No
 
 
 def _cost(readings: list[Reading], gpu_per_hour: Decimal | None) -> Decimal | None:
-    model = readings[0].model.split(" ")[0]
-    if model in CLAUDE_PRICES:
-        price_in, price_out = CLAUDE_PRICES[model]
-        tokens_in = sum(reading.input_tokens for reading in readings)
-        tokens_out = sum(reading.output_tokens for reading in readings)
-        dollars = (tokens_in * price_in + tokens_out * price_out) / 1_000_000
-    elif model.startswith("claude-") or gpu_per_hour is None:
+    billed = [reading.cost_usd for reading in readings if reading.cost_usd is not None]
+    if billed:
+        return sum(billed, Decimal(0)) / len(readings)
+    if gpu_per_hour is None:
         return None
-    else:
-        hours = Decimal(str(sum(reading.seconds for reading in readings))) / 3600
-        dollars = hours * gpu_per_hour
-    return dollars / len(readings)
+    hours = Decimal(str(sum(reading.seconds for reading in readings))) / 3600
+    return hours * gpu_per_hour / len(readings)
 
 
 def likely_range(hits: int, total: int) -> tuple[float, float]:
