@@ -6,9 +6,11 @@ from decimal import Decimal
 from pathlib import Path
 
 import pytest
+from PIL import Image, ImageChops
 from starlette.testclient import TestClient
 from test_contracts import clean_facts
 
+from generator import previews
 from invoice_agent import db, web
 from invoice_agent.models import Decision, Reason
 from invoice_agent.pipeline import PipelineResult
@@ -55,6 +57,18 @@ def test_the_page_loads(client: TestClient) -> None:
     assert "default-src 'self'" in page.headers["content-security-policy"]
     assert client.get("/page.js").status_code == 200
     assert client.get("/page.css").status_code == 200
+    assert client.get("/fonts/archivo.woff2").status_code == 200
+
+
+def test_every_sample_has_an_up_to_date_picture() -> None:
+    assert {path.stem for path in previews.FOLDER.glob("*.webp")} == set(web.demo.SAMPLES)
+    for case_id in web.demo.SAMPLES:
+        fresh = previews.draw(case_id)
+        with Image.open(previews.FOLDER / f"{case_id}.webp") as saved:
+            assert saved.size == fresh.size
+            difference = ImageChops.difference(saved.convert("L"), fresh.convert("L"))
+        # Saving a WebP blurs edges a little. A changed letter or digit moves far more.
+        assert difference.getextrema()[1] < 100, f"{case_id}: run python -m generator.previews"
 
 
 def test_an_upload_shows_the_decision(client: TestClient, pipeline_calls: list[bytes]) -> None:

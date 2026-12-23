@@ -14,6 +14,10 @@ const FIELDS = {
   total: "Total",
 };
 const MAX_BYTES = 4_000_000;
+// What is on the desk: { getFile, sample } where sample is null for a visitor's own PDF.
+let chosen = null;
+// Finished samples, so going back to one shows its result without using another check.
+const finished = new Map();
 const $ = (id) => document.getElementById(id);
 
 function element(tag, text) {
@@ -25,7 +29,8 @@ function element(tag, text) {
 function show(result) {
   const paid = result.outcome === "pay";
   $("result").className = result.outcome;
-  $("outcome").textContent = paid ? "Paid (simulated)" : "Sent to a person";
+  $("outcome").textContent = paid ? "Paid" : "Sent to a person";
+  $("paid").hidden = !paid;
   $("reasons").replaceChildren(...result.reasons.map((reason) => element("li", reason)));
 
   $("match").hidden = !result.explanation && !result.concerns.length;
@@ -35,10 +40,11 @@ function show(result) {
   $("read").hidden = !result.fields;
   if (result.fields) {
     $("fields").replaceChildren(
-      ...Object.entries(FIELDS).flatMap(([key, label]) => [
-        element("dt", label),
-        element("dd", result.fields[key] ?? "Not on the invoice"),
-      ]),
+      ...Object.entries(FIELDS).flatMap(([key, label]) => {
+        const value = element("dd", result.fields[key] ?? "Not on the invoice");
+        value.classList.toggle("missing", result.fields[key] == null);
+        return [element("dt", label), value];
+      }),
     );
     $("lines").replaceChildren(
       ...result.fields.lines.map((line) => {
@@ -55,8 +61,8 @@ function show(result) {
 
   const cost = Number(result.cost_usd).toFixed(4);
   $("cost").textContent = `Took ${result.seconds.toFixed(1)} seconds and $${cost} of model use.`;
+  $("steps").hidden = true;
   $("result").hidden = false;
-  $("result").focus();
 }
 
 async function send(file) {
@@ -77,17 +83,58 @@ async function send(file) {
 }
 
 function setBusy(busy) {
-  for (const button of document.querySelectorAll("button")) button.disabled = busy;
+  $("decision").classList.toggle("busy", busy);
+  $("choices").disabled = busy;
+  $("send").disabled = busy;
 }
 
-async function check(getFile) {
+// Show an invoice, with its result if it already has one.
+function choose(next, name) {
+  chosen = next;
+  const { sample } = next;
+  const result = sample && finished.get(sample.id);
+  $("status").textContent = "";
   $("result").hidden = true;
+  $("steps").hidden = false;
+  if (result) show(result);
+
+  $("send").disabled = false;
+  $("send").textContent = result ? "Check it again" : "Check this invoice";
+  $("upload").classList.toggle("chosen", !sample);
+  $("open").hidden = $("preview").hidden = !sample;
+  $("own").hidden = Boolean(sample);
+  $("own").textContent = name;
+  if (sample) {
+    $("open").href = sampleAddress(sample);
+    $("preview").src = `previews/${sample.id}.webp`;
+    $("preview").alt = `The first page of the sample: ${sample.label}`;
+  }
+}
+
+function chooseOwn(file) {
+  if (!file) return;
+  for (const input of document.querySelectorAll(".sample input")) input.checked = false;
+  choose({ sample: null, getFile: () => file }, file.name);
+}
+
+async function check() {
+  const { sample, getFile } = chosen;
+  $("result").hidden = true;
+  $("steps").hidden = false;
   setBusy(true);
-  $("status").textContent = "Reading and matching. This can take a minute or two.";
+  $("status").textContent =
+    "Checking the invoice. It usually takes about 10 seconds, and longer if the demo was asleep.";
+  $("decision").scrollIntoView({ block: "nearest" });
   try {
     const result = await send(await getFile());
     $("status").textContent = "";
     show(result);
+    $("result").focus();
+    if (sample) {
+      finished.set(sample.id, result);
+      $(`mark-${sample.id}`).textContent = result.outcome === "pay" ? "Paid" : "To a person";
+      $("send").textContent = "Check it again";
+    }
   } catch (error) {
     $("status").textContent = error.message;
   } finally {
@@ -95,37 +142,56 @@ async function check(getFile) {
   }
 }
 
-$("form").addEventListener("submit", (event) => {
-  event.preventDefault();
-  check(() => $("file").files[0]);
-});
+const sampleAddress = ({ id }) => `samples/${id}.pdf`;
 
-async function fetchSample(address) {
-  const response = await fetch(address).catch(() => null);
+async function fetchSample(sample) {
+  const response = await fetch(sampleAddress(sample)).catch(() => null);
   if (!response?.ok) throw new Error("Couldn't load that sample. Please try again.");
   return response.blob();
 }
 
-function sampleRow({ id, label }) {
-  const address = `samples/${id}.pdf`;
-  const view = element("a", "View PDF");
-  view.href = address;
-  view.target = "_blank";
-  view.setAttribute("aria-label", `View PDF: ${label}`);
-  const button = element("button", "Check it");
-  button.className = "quiet";
-  button.setAttribute("aria-label", `Check it: ${label}`);
-  button.addEventListener("click", () => check(() => fetchSample(address)));
-  const row = document.createElement("li");
-  row.append(element("span", label), view, button);
+function sampleRow(sample) {
+  const input = document.createElement("input");
+  input.type = "radio";
+  input.name = "sample";
+  input.addEventListener("change", () => {
+    $("file").value = "";
+    choose({ sample, getFile: () => fetchSample(sample) }, "");
+  });
+  const mark = element("small", "");
+  mark.id = `mark-${sample.id}`;
+  const row = document.createElement("label");
+  row.className = "sample";
+  row.append(input, element("span", sample.label), mark);
   return row;
 }
 
 async function showSamples() {
   const response = await fetch("samples").catch(() => null);
   const samples = response?.ok ? await response.json() : [];
-  $("sample-list").replaceChildren(...samples.map(sampleRow));
-  $("samples").hidden = !samples.length;
+  $("samples").replaceChildren(...samples.map(sampleRow));
+  // Start with an invoice on the page, unless the visitor was faster.
+  if (!chosen) document.querySelector(".sample input")?.click();
 }
+
+$("form").addEventListener("submit", (event) => {
+  event.preventDefault();
+  check();
+});
+$("file").addEventListener("change", () => chooseOwn($("file").files[0]));
+
+// A PDF can be dropped anywhere. Without this the browser would leave the page to open it.
+document.addEventListener("dragover", (event) => {
+  event.preventDefault();
+  $("paper").classList.add("over");
+});
+document.addEventListener("dragleave", (event) => {
+  if (!event.relatedTarget) $("paper").classList.remove("over");
+});
+document.addEventListener("drop", (event) => {
+  event.preventDefault();
+  $("paper").classList.remove("over");
+  if (!$("choices").disabled) chooseOwn(event.dataTransfer.files[0]);
+});
 
 showSamples();
