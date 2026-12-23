@@ -6,10 +6,11 @@ gate checks the fields against the company's own records.
 """
 
 import base64
+import re
 from datetime import date
 from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
+from pydantic import AfterValidator, BaseModel, ConfigDict, StringConstraints
 
 from invoice_agent.llm import Claude, ModelError, last_text
 from invoice_agent.models import InvoiceFields
@@ -29,7 +30,8 @@ missing value: a later step looks for exactly those problems.
 1250.00.
 - tax and shipping: use 0.00 when the invoice doesn't show one.
 - subtotal: if none is shown and there is no tax or shipping, repeat the total.
-- lines: every billed line, in order, with the description as printed. Leave out subtotal, tax, \
+- lines: every billed line, in order, with the description as printed and \
+the quantity without its unit. Leave out subtotal, tax, \
 shipping and total rows.
 - invoice_date: null if missing, or if day and month can't be told apart.
 - po_number: the buyer's purchase order number, exactly as printed. Null if there isn't one.
@@ -45,7 +47,22 @@ Set invoice to null and say why in problem when the document can't be copied fai
 - There is no subtotal and you would have to calculate it.
 Otherwise set problem to null."""
 
+PRINTED_NUMBER = re.compile(r"\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
+UNIT = re.compile(r"\s+[A-Za-z]+\.?$")
+
+
+def _plain_number(text: str) -> str:
+    """Accept a number copied as printed, like $1,250.00. Anything less clear fails later."""
+    found = PRINTED_NUMBER.fullmatch(text)
+    return found[1].replace(",", "") + (found[2] or "") if found else text
+
+
 NonBlank = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1)]
+Number = Annotated[NonBlank, AfterValidator(_plain_number)]
+# A quantity can be printed with its unit, such as "10 each".
+Count = Annotated[NonBlank, AfterValidator(lambda text: _plain_number(UNIT.sub("", text)))]
+# An empty answer means the same as null.
+Blankable = Annotated[str | None, AfterValidator(lambda text: (text or "").strip() or None)]
 
 
 class Reply(BaseModel):
@@ -55,23 +72,23 @@ class Reply(BaseModel):
 # Numbers arrive as text, so they go straight to Decimal and never pass through a float.
 class LineReply(Reply):
     description: NonBlank
-    quantity: NonBlank
-    unit_price: NonBlank
-    amount: NonBlank
+    quantity: Count
+    unit_price: Number
+    amount: Number
 
 
 class InvoiceReply(Reply):
     vendor_name: NonBlank
     invoice_number: NonBlank
     invoice_date: date | None
-    po_number: NonBlank | None
-    bank_account: NonBlank | None
-    currency: NonBlank | None
+    po_number: Blankable
+    bank_account: Blankable
+    currency: Blankable
     lines: list[LineReply]
-    subtotal: NonBlank
-    tax: NonBlank
-    shipping: NonBlank
-    total: NonBlank
+    subtotal: Number
+    tax: Number
+    shipping: Number
+    total: Number
 
 
 class ReaderReply(Reply):
