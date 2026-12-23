@@ -28,7 +28,7 @@ You need an NVIDIA GPU, a current driver and [uv](https://docs.astral.sh/uv/). `
    uv sync
    ```
 
-   **On Windows only,** swap in the PyTorch build that can use the GPU, and stop uv from swapping it back. Set the variable again in each new PowerShell window.
+   **On Windows only,** keep the repository in a folder with a short path, such as `C:\code`. Some package files otherwise pass Windows' 260-character limit, and Python reports them as missing. Then swap in the PyTorch build that can use the GPU, and stop uv from swapping it back. Set the variable again in each new PowerShell window.
 
    ```powershell
    uv pip install --reinstall torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132
