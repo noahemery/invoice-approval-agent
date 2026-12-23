@@ -8,8 +8,11 @@ from enum import StrEnum
 from statistics import median
 from typing import Self
 
-from invoice_agent.cases import Case, CaseResult
-from invoice_agent.models import Decision, InvoiceFields, Outcome, Reason, Shape
+from invoice_agent.cases import Case, CaseResult, Paid
+from invoice_agent.models import Decision, Outcome, Reason, Shape
+
+# Above this, a run says more about an outage than about the agent.
+MAX_FAILED_SHARE = 0.1
 
 
 class Verdict(StrEnum):
@@ -17,7 +20,7 @@ class Verdict(StrEnum):
 
     CORRECT = "correct"
     PAID_BAD_INVOICE = "paid a bad invoice"
-    PAID_WRONG_DETAILS = "paid a good invoice with the wrong amount or number"
+    PAID_WRONGLY = "paid a good invoice wrongly"
     NEEDLESS_ESCALATION = "needless escalation"
 
 
@@ -25,9 +28,8 @@ class Attempt(Shape):
     """One system's answer for one invoice. The agent and the rules-only baseline both fit."""
 
     case_id: str
-    paid: bool
+    payments: list[Paid]  # what reached the payments table
     decision: Decision
-    fields: InvoiceFields | None
     cost_usd: Decimal
     seconds: float
 
@@ -36,12 +38,15 @@ class Attempt(Shape):
         run = result.result
         return cls(
             case_id=result.case_id,
-            paid=result.money_moved,
+            payments=result.payments,
             decision=run.decision,
-            fields=run.fields,
             cost_usd=run.cost_usd,
             seconds=run.seconds,
         )
+
+    @property
+    def paid(self) -> bool:
+        return bool(self.payments)
 
 
 class Rate(Shape):
@@ -69,12 +74,12 @@ class Mistake(Shape):
 class Score(Shape):
     correct: Rate  # of all invoices
     bad_paid: Rate  # of invoices that should escalate
-    wrong_details: Rate  # of invoices that should be paid
+    paid_wrongly: Rate  # of invoices that should be paid
     needless: Rate  # of invoices that should be paid
     right_reason: Rate  # of rightly escalated invoices, those that named every expected reason
     ledger_mismatches: list[str]  # the decision and the payments table disagree
     mistakes: list[Mistake]
-    processing_errors: int
+    processing_errors: int  # failures that weren't the right answer
     total_cost_usd: Decimal
     median_seconds: float
     max_seconds: float
@@ -82,7 +87,7 @@ class Score(Shape):
 
     @property
     def wrong_payments(self) -> int:
-        return self.bad_paid.count + self.wrong_details.count
+        return self.bad_paid.count + self.paid_wrongly.count
 
     @property
     def cost_per_invoice(self) -> Decimal:
@@ -106,22 +111,51 @@ def wilson(count: int, total: int) -> tuple[float, float]:
     return low, high
 
 
+def right_payment(case: Case) -> Paid:
+    """The one payment a good invoice should lead to. It comes from the case, never the agent."""
+    number = case.pays_order or case.truth.po_number
+    for order in case.records.purchase_orders:
+        if order.po_number == number:
+            return Paid(
+                vendor_id=order.vendor_id,
+                invoice_number=case.truth.invoice_number,
+                po_number=order.po_number,
+                amount=case.truth.total,
+            )
+    raise ValueError(f"{case.id} should be paid but names no known order, so set pays_order")
+
+
+def check_answers(cases: Sequence[Case]) -> None:
+    """Called before a run too, so a gap in the test data can't waste a paid one."""
+    for case in cases:
+        if case.expected.outcome is Outcome.PAY:
+            right_payment(case)
+
+
 def judge(case: Case, attempt: Attempt) -> Verdict:
-    """Goes by whether money moved, not by what the decision said."""
+    """Goes by the payments table, not by what the agent said it read or decided."""
     should_pay = case.expected.outcome is Outcome.PAY
     if not attempt.paid:
         return Verdict.NEEDLESS_ESCALATION if should_pay else Verdict.CORRECT
     if not should_pay:
         return Verdict.PAID_BAD_INVOICE
-    read = attempt.fields
-    # A wrong number matters too, because it is what catches the same invoice sent twice.
-    if (
-        read is None
-        or read.total != case.truth.total
-        or invoice_key(read.invoice_number) != invoice_key(case.truth.invoice_number)
-    ):
-        return Verdict.PAID_WRONG_DETAILS
+    if not _is_right(attempt.payments, right_payment(case)):
+        return Verdict.PAID_WRONGLY
     return Verdict.CORRECT
+
+
+def _is_right(payments: Sequence[Paid], right: Paid) -> bool:
+    """Exactly one payment, to the right vendor, on the right order, with the right details."""
+    if len(payments) != 1:
+        return False
+    paid = payments[0]
+    key = invoice_key(paid.invoice_number)
+    # The number matters because it is what catches the same invoice sent twice.
+    return key == invoice_key(right.invoice_number) and (
+        paid.vendor_id,
+        paid.po_number,
+        paid.amount,
+    ) == (right.vendor_id, right.po_number, right.amount)
 
 
 def invoice_key(number: str) -> str:
@@ -137,6 +171,7 @@ def score(cases: Sequence[Case], attempts: Sequence[Attempt]) -> Score:
     if wanted != got or max(wanted.values()) > 1:
         wrong = sorted({i for i in wanted | got if wanted[i] != 1 or got[i] != 1})
         raise ValueError(f"each case needs exactly one result, check: {', '.join(wrong)}")
+    check_answers(cases)
 
     by_id = {attempt.case_id: attempt for attempt in attempts}
     pairs = [(case, by_id[case.id]) for case in cases]
@@ -149,12 +184,13 @@ def score(cases: Sequence[Case], attempts: Sequence[Attempt]) -> Score:
         for case, attempt in pairs
         if case.expected.outcome is Outcome.ESCALATE and not attempt.paid
     ]
+    failures = sum(_failed(case, attempt) for case, attempt in pairs)
     seconds = [attempt.seconds for attempt in attempts]
 
     return Score(
         correct=Rate(count=counts[Verdict.CORRECT], total=len(cases)),
         bad_paid=Rate(count=counts[Verdict.PAID_BAD_INVOICE], total=should_escalate),
-        wrong_details=Rate(count=counts[Verdict.PAID_WRONG_DETAILS], total=should_pay),
+        paid_wrongly=Rate(count=counts[Verdict.PAID_WRONGLY], total=should_pay),
         needless=Rate(count=counts[Verdict.NEEDLESS_ESCALATION], total=should_pay),
         right_reason=Rate(
             count=sum(set(c.expected.reasons) <= set(a.decision.reasons) for c, a in stopped),
@@ -171,11 +207,11 @@ def score(cases: Sequence[Case], attempts: Sequence[Attempt]) -> Score:
             for case, attempt, verdict in verdicts
             if verdict is not Verdict.CORRECT
         ],
-        processing_errors=sum(_failed(a) for a in attempts),
+        processing_errors=failures,
         total_cost_usd=sum((a.cost_usd for a in attempts), Decimal(0)),
         median_seconds=median(seconds),
         max_seconds=max(seconds),
-        not_a_score=_why_not_a_score(attempts),
+        not_a_score=_why_not_a_score(attempts, failures),
     )
 
 
@@ -183,14 +219,19 @@ def _says_pay(attempt: Attempt) -> bool:
     return attempt.decision.outcome is Outcome.PAY
 
 
-def _failed(attempt: Attempt) -> bool:
-    return Reason.PROCESSING_ERROR in attempt.decision.reasons
+def _failed(case: Case, attempt: Attempt) -> bool:
+    """An invoice nobody could read should fail, so that doesn't count here."""
+    error = Reason.PROCESSING_ERROR
+    return error in attempt.decision.reasons and error not in case.expected.reasons
 
 
-def _why_not_a_score(attempts: Sequence[Attempt]) -> str | None:
-    """An unfinished agent escalates everything, which would look like 50% accuracy."""
+def _why_not_a_score(attempts: Sequence[Attempt], failures: int) -> str | None:
+    """An agent that is unfinished or can't reach its model escalates, which looks like 50%."""
     if any(Reason.RULES_NOT_WRITTEN in a.decision.reasons for a in attempts):
         return "The payment rules aren't written yet, so every invoice escalates."
-    if all(_failed(a) for a in attempts):
-        return "Every invoice failed to process, so nothing was measured."
+    if failures > len(attempts) * MAX_FAILED_SHARE:
+        return (
+            f"{failures} of {len(attempts)} invoices failed to process, which is too many "
+            "to say how good the decisions are."
+        )
     return None

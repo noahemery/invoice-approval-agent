@@ -10,7 +10,7 @@ from pathlib import Path
 from evals.baseline import rules_only
 from evals.report import RunInfo, to_json, to_markdown
 from evals.run import Process, pick, run_cases
-from evals.score import Attempt, Score, score
+from evals.score import Attempt, Score, check_answers, score
 from invoice_agent import db, settings
 from invoice_agent.cases import load_cases
 from invoice_agent.pipeline import process_invoice
@@ -23,6 +23,7 @@ def evaluate(folder: Path, limit: int | None, out: Path, process: Process) -> Sc
     cases = pick(load_cases(folder), limit)
     if not cases:
         raise ValueError(f"{folder} has no cases")
+    check_answers(cases)
     admin_url = settings.admin_database_url()
     db.set_up(admin_url, settings.app_database_url())
     now = datetime.now(UTC)

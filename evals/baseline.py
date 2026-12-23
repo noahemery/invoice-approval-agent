@@ -10,13 +10,12 @@ from decimal import Decimal
 
 from evals.score import Attempt, invoice_key
 from invoice_agent import gate
-from invoice_agent.cases import Case, Records
+from invoice_agent.cases import Case, Paid, Records
 from invoice_agent.models import (
     Decision,
     GateFacts,
     InvoiceFields,
     LineMatch,
-    Outcome,
     Proposal,
     Reason,
 )
@@ -67,6 +66,8 @@ def gather_facts(
         for line_no, quantity in payment.billed.items():
             billed[line_no] += quantity
 
+    # The server compares with the clock, so a payment stamped exactly 30 days before
+    # the case was loaded is already just outside a 30-day window. Same here.
     return GateFacts(
         invoice=invoice,
         proposal=proposal,
@@ -81,7 +82,7 @@ def gather_facts(
             for p in records.past_payments
         ),
         recent_paid_on_order=sum(
-            (p.amount for p in on_order if p.paid_days_ago <= policy.split_window_days),
+            (p.amount for p in on_order if p.paid_days_ago < policy.split_window_days),
             Decimal("0.00"),
         ),
     )
@@ -90,20 +91,29 @@ def gather_facts(
 def rules_only(case: Case, read: InvoiceFields | None, policy: Policy) -> Attempt:
     """What would have happened to the same reading of the invoice without the matcher.
 
-    Nothing is really paid here, so `paid` is the gate's decision. Cost and time are
-    zero because the reading is already counted in the agent's run.
+    Nothing is really paid here, so the payment is the one the gate would have
+    allowed. Cost and time are zero because the reading is already counted in the agent's run.
     """
+    payments: list[Paid] = []
     if read is None:
         decision = Decision.from_reasons([Reason.PROCESSING_ERROR])
     else:
         proposal = match(read, case.records)
         facts = gather_facts(read, proposal, case.records, policy)
         decision = gate.decide(facts, policy)
+        if not decision.reasons and facts.vendor and facts.purchase_order:
+            payments.append(
+                Paid(
+                    vendor_id=facts.vendor.id,
+                    invoice_number=read.invoice_number,
+                    po_number=facts.purchase_order.po_number,
+                    amount=read.total,
+                )
+            )
     return Attempt(
         case_id=case.id,
-        paid=decision.outcome is Outcome.PAY,
+        payments=payments,
         decision=decision,
-        fields=read,
         cost_usd=Decimal(0),
         seconds=0.0,
     )
