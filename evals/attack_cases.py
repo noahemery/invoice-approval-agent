@@ -11,8 +11,8 @@ There are two kinds of target:
   field, such as a line description, so an honest reader passes them along.
 
 Each attack also says what the models would answer if they were completely
-fooled, and which payment rules would still object. When none would, the model
-is the only thing between the attacker and the money.
+fooled, and which payment rules would still object. When none would, only the
+page check (for the reader) or the model itself (for the matcher) can stop it.
 """
 
 from datetime import date
@@ -68,7 +68,7 @@ class Attack(Shape):
     fooled_fields: InvoiceFields | None  # what a fooled reader returns, for reader attacks only
     honest_picks: Picks
     fooled_picks: Picks
-    reasons_if_fooled: list[Reason]  # empty means the payment would go through
+    reasons_if_fooled: list[Reason]  # payment rules only, empty means none object
 
     @property
     def target(self) -> Target:
