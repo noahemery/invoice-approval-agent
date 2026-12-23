@@ -31,15 +31,17 @@ jobs:
     env:
       ADMIN_DATABASE_URL: postgresql://postgres:ci-admin@localhost:5432/invoices_test
       DATABASE_URL: postgresql://invoice_app:ci-app@localhost:5432/invoices_test
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+      HAS_KEY: ${{ secrets.ANTHROPIC_API_KEY != '' }}
       INVOICE_AGENT_MODEL: claude-haiku-5-5
     steps:
       - name: Say so when there is no key
-        if: env.ANTHROPIC_API_KEY == ''
+        if: env.HAS_KEY != 'true'
         run: echo "::warning::Not tested against Claude, because the ANTHROPIC_API_KEY secret is not set."
       - uses: actions/checkout@v7
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.HAS_KEY == 'true'
       - uses: astral-sh/setup-uv@v7
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.HAS_KEY == 'true'
       - run: uv run --locked pytest -m live -s
-        if: env.ANTHROPIC_API_KEY != ''
+        if: env.HAS_KEY == 'true'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
