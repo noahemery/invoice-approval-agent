@@ -17,7 +17,22 @@ from invoice_agent.pipeline import PipelineResult
 
 Process = Callable[[bytes, str], Awaitable[PipelineResult]]
 
+DEFAULT_MAX_COST = Decimal("1.00")
+# A failed invoice may have been charged for calls whose cost never came back, so it uses up
+# at least this much of the limit. It is more than one invoice should cost, even on Opus.
+COST_IF_UNKNOWN = Decimal("0.15")
+
 log = logging.getLogger(__name__)
+
+
+class CostLimitReached(Exception):
+    """The run stopped before the last case. The results so far are kept, but aren't a score."""
+
+    def __init__(self, results: list[CaseResult], total: int, max_cost: Decimal) -> None:
+        super().__init__(
+            f"The run reached its ${max_cost:.2f} limit after {len(results)} of {total} invoices."
+        )
+        self.results = results
 
 
 def pick(cases: Sequence[Case], limit: int | None) -> list[Case]:
@@ -33,15 +48,36 @@ def pick(cases: Sequence[Case], limit: int | None) -> list[Case]:
 
 
 def run_cases(
-    folder: Path, cases: Sequence[Case], process: Process, admin_url: str, timeout: float = 300
+    folder: Path,
+    cases: Sequence[Case],
+    process: Process,
+    admin_url: str,
+    timeout: float = 300,
+    max_cost: Decimal = DEFAULT_MAX_COST,
 ) -> list[CaseResult]:
-    """`process` is the agent's `process_invoice`, or a stand-in for tests."""
+    """`process` is the agent's `process_invoice`, or a stand-in for tests.
+
+    The limit is checked before each invoice, so a run can go over by what one invoice costs.
+    """
     # Checked first, so a missing file can't waste a paid run halfway through.
     missing = [case.pdf for case in cases if not (folder / case.pdf).is_file()]
     if missing:
         raise FileNotFoundError(f"{folder} is missing {', '.join(missing)}")
     with db.connect(admin_url) as conn:
-        return [_run_one(conn, folder, case, process, timeout) for case in cases]
+        results: list[CaseResult] = []
+        spent = Decimal(0)
+        for case in cases:
+            if spent >= max_cost:
+                raise CostLimitReached(results, len(cases), max_cost)
+            results.append(_run_one(conn, folder, case, process, timeout))
+            spent += _cost_toward_limit(results[-1].result)
+        return results
+
+
+def _cost_toward_limit(result: PipelineResult) -> Decimal:
+    if Reason.PROCESSING_ERROR in result.decision.reasons:
+        return max(result.cost_usd, COST_IF_UNKNOWN)
+    return result.cost_usd
 
 
 def _run_one(

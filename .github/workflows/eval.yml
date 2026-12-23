@@ -15,6 +15,10 @@ on:
         description: How many invoices (60 is the whole held-out set)
         type: number
         default: 10
+      max_cost:
+        description: Dollars to spend before stopping without a score
+        type: string
+        default: "1.00"
       model:
         description: Opus costs about 40 times as much as Haiku
         type: choice
@@ -48,6 +52,7 @@ jobs:
       DATABASE_URL: postgresql://invoice_app:ci-app@localhost:5432/invoices_test
       DATASET: ${{ inputs.dataset || 'practice' }}
       LIMIT: ${{ inputs.limit || 10 }}
+      MAX_COST: ${{ inputs.max_cost || '1.00' }}
       INVOICE_AGENT_MODEL: ${{ inputs.model || 'claude-haiku-5-5' }}
     steps:
       - uses: actions/checkout@v7
@@ -69,11 +74,26 @@ jobs:
         if: steps.ready.outputs.go
       - run: uv sync --locked
         if: steps.ready.outputs.go
+      - name: Start the invoice server
+        if: steps.ready.outputs.go
+        # The agent reaches every record through this server. The tokens last for one run.
+        run: |
+          for caller in INTAKE MATCHER GATE; do
+            token=$(openssl rand -hex 32)
+            echo "::add-mask::$token"
+            export "${caller}_TOKEN=$token"
+            echo "${caller}_TOKEN=$token" >> "$GITHUB_ENV"
+          done
+          uv run invoice-agent setup-db
+          nohup uv run invoice-agent serve > server.log 2>&1 &
+          # Any reply means it is up. If none comes, the step fails before a model is called.
+          curl -s -o /dev/null --retry 30 --retry-delay 1 --retry-connrefused \
+            http://127.0.0.1:8000/mcp || { cat server.log; exit 1; }
       - name: Run the invoices
         if: steps.ready.outputs.go
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-        run: uv run python -m evals "data/$DATASET" --limit "$LIMIT"
+        run: uv run python -m evals "data/$DATASET" --limit "$LIMIT" --max-cost "$MAX_COST"
       - name: Show the report
         if: always() && steps.ready.outputs.go
         run: "[ ! -f eval-results/report.md ] || cat eval-results/report.md >> \"$GITHUB_STEP_SUMMARY\""

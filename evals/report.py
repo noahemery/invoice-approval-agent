@@ -14,6 +14,23 @@ class RunInfo(Shape):
     at: datetime
 
 
+def stopped_early(info: RunInfo, why: str, wrong_payments: int) -> tuple[str, str]:
+    """The page and the file for a run that hit its cost limit. Part of a set isn't a score."""
+    wrong = f"**{_wrong(wrong_payments)}** " if wrong_payments else ""
+    page = (
+        f"# Evaluation: stopped, no score\n\n{wrong}{why} The raw results are kept, but part of "
+        f"a set would give a misleading score.\n\nSet `{info.dataset}`, model `{info.model}`, "
+        f"commit `{info.commit}`, {info.at:%Y-%m-%d %H:%M} UTC.\n"
+    )
+    body = {
+        "run": info.model_dump(mode="json"),
+        "is_a_score": False,
+        "why_not": why,
+        "wrong_payments": wrong_payments,
+    }
+    return page, json.dumps(body, indent=2) + "\n"
+
+
 def to_markdown(info: RunInfo, agent: Score, rules_only: Score) -> str:
     total = agent.correct.total
     about = (
@@ -22,7 +39,7 @@ def to_markdown(info: RunInfo, agent: Score, rules_only: Score) -> str:
     )
     if agent.not_a_score:
         # Money moving is worth shouting about even when the rest means nothing.
-        wrong = f"**{_summary_of_wrong(agent)}** " if agent.wrong_payments else ""
+        wrong = f"**{_wrong(agent.wrong_payments)}** " if agent.wrong_payments else ""
         return (
             f"# Evaluation: no score\n\n{wrong}{agent.not_a_score} "
             f"There is no accuracy to report.\n\n{about}\n"
@@ -65,14 +82,16 @@ def to_json(info: RunInfo, agent: Score, rules_only: Score) -> str:
 
 def _summary(agent: Score) -> str:
     needless = agent.needless.count
-    text = f"**{_summary_of_wrong(agent)}** {needless} needless {_plural('escalation', needless)}."
+    text = (
+        f"**{_wrong(agent.wrong_payments)}** {needless} needless {_plural('escalation', needless)}."
+    )
     if agent.processing_errors:
         text += f" {agent.processing_errors} of {agent.correct.total} failed to process."
     return text
 
 
-def _summary_of_wrong(agent: Score) -> str:
-    return f"{agent.wrong_payments} wrong {_plural('payment', agent.wrong_payments)}."
+def _wrong(payments: int) -> str:
+    return f"{payments} wrong {_plural('payment', payments)}."
 
 
 def _table(agent: Score, rules_only: Score) -> str:
