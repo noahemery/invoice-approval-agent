@@ -63,7 +63,11 @@ Once your rules pass, change the limit rule so that an invoice exactly at the li
 
 <details><summary>What happens if the matcher is tricked by text in the invoice?</summary>
 
-It can suggest a wrong match or stay quiet about a problem, but it can't approve anything. The gate checks price, quantity, vendor and bank account against the company's own records, and the total against the limit. A concern from the matcher can stop a payment, and nothing it says can cause one. `test_concern_free_matcher_cannot_talk_the_gate_into_paying` shows this.
+It can't approve anything, and most tricks fail. The gate checks price, quantity, vendor and bank account against the company's own records, and the total against the limit. `test_concern_free_matcher_cannot_talk_the_gate_into_paying` shows one attempt.
+
+One mistake can still get paid: a wrong line match. If the matcher pairs an invoice line with a different order line at the same price, no rule objects. Practice invoice `p-040` is an example. It bills 33-gallon trash bags, and the order has 55-gallon ones at the same price. A careful matcher leaves that line unmatched, and the invoice escalates.
+
+The damage is limited. The money can only go to an approved vendor's account on file, for quantities that were ordered and arrived, up to the payment limit.
 </details>
 
 <details><summary>How do you stop someone splitting a big invoice to stay under the limit?</summary>
