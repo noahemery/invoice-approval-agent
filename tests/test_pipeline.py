@@ -342,3 +342,17 @@ async def test_other_failures_have_no_stop_reason(
 ) -> None:
     result = await run(monkeypatch, page(shop), failure)
     assert result.stopped_by is None and result.decision == PROCESSING_ERROR
+
+
+async def test_the_log_leaves_out_the_text_of_an_unexpected_error(
+    api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    def crash(pdf: bytes, fields: object) -> None:
+        raise ValueError("private words")
+
+    caplog.set_level(logging.INFO, logger="invoice_agent")
+    monkeypatch.setattr(pipeline, "check_page", crash)
+    result = await run(monkeypatch, page(shop), reading(shop))
+    assert result.decision == PROCESSING_ERROR
+    assert "checking the page failed" in caplog.text and "ValueError" in caplog.text
+    assert "private" not in caplog.text
