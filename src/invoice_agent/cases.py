@@ -7,11 +7,11 @@ and can run in any order.
 
 from datetime import date
 from pathlib import Path
-from typing import Literal, Self
+from typing import Annotated, Literal, Self
 
 import psycopg
 from psycopg.rows import DictRow
-from pydantic import model_validator
+from pydantic import Field, model_validator
 
 from invoice_agent.models import (
     Decision,
@@ -37,7 +37,7 @@ class PastPayment(Shape):
     invoice_number: str
     po_number: str
     amount: Money
-    paid_on: date
+    paid_days_ago: Annotated[int, Field(ge=0)]  # a fixed date would drift out of the split window
     billed: dict[int, Quantity]  # order line number -> quantity paid for
 
 
@@ -79,7 +79,9 @@ def load_cases(folder: Path) -> list[Case]:
 
 
 def load_records(conn: psycopg.Connection[DictRow], records: Records) -> None:
-    """Replace everything except the audit log. For test databases only: needs the owner."""
+    """Replace everything except the audit log. Needs the database owner."""
+    if not conn.info.dbname.endswith("_test"):
+        raise ValueError("load_records empties the database, so its name must end in _test")
     conn.execute("TRUNCATE vendors, purchase_orders, invoices CASCADE")
     for vendor in records.vendors:
         conn.execute(
@@ -112,14 +114,14 @@ def load_records(conn: psycopg.Connection[DictRow], records: Records) -> None:
             conn,
             "INSERT INTO payments "
             "(invoice_id, vendor_id, invoice_number, po_number, amount, paid_at) "
-            "VALUES (%s, %s, %s, %s, %s, %s) RETURNING id",
+            "VALUES (%s, %s, %s, %s, %s, now() - make_interval(days => %s)) RETURNING id",
             [
                 invoice,
                 past.vendor_id,
                 past.invoice_number,
                 past.po_number,
                 past.amount,
-                past.paid_on,
+                past.paid_days_ago,
             ],
         )
         for line_no, quantity in past.billed.items():

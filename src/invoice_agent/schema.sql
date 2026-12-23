@@ -10,7 +10,8 @@ CREATE TABLE IF NOT EXISTS vendors (
 CREATE TABLE IF NOT EXISTS purchase_orders (
     po_number  text PRIMARY KEY,
     vendor_id  integer NOT NULL REFERENCES vendors,
-    status     text NOT NULL CHECK (status IN ('open', 'closed'))
+    status     text NOT NULL CHECK (status IN ('open', 'closed')),
+    UNIQUE (po_number, vendor_id)
 );
 
 CREATE TABLE IF NOT EXISTS po_lines (
@@ -46,17 +47,26 @@ CREATE TABLE IF NOT EXISTS proposals (
     created_at  timestamptz NOT NULL DEFAULT now()
 );
 
+-- INV-1, inv-1 and "INV-1 " are the same invoice. Compare numbers only through this.
+CREATE OR REPLACE FUNCTION invoice_key(number text) RETURNS text
+    LANGUAGE sql IMMUTABLE STRICT PARALLEL SAFE
+    RETURN upper(regexp_replace(number, '\s', '', 'g'));
+
 -- The simulated ledger. No real money moves.
 CREATE TABLE IF NOT EXISTS payments (
     id              integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     invoice_id      integer NOT NULL UNIQUE REFERENCES invoices,
     vendor_id       integer NOT NULL REFERENCES vendors,
-    invoice_number  text NOT NULL,
-    po_number       text NOT NULL REFERENCES purchase_orders,
+    invoice_number  text NOT NULL CHECK (invoice_key(invoice_number) <> ''),
+    po_number       text NOT NULL,
     amount          numeric(14, 2) NOT NULL CHECK (amount > 0),
     paid_at         timestamptz NOT NULL DEFAULT now(),
-    UNIQUE (vendor_id, invoice_number)  -- a retry can't pay twice
+    FOREIGN KEY (po_number, vendor_id) REFERENCES purchase_orders (po_number, vendor_id)
 );
+
+-- A retry, or the same number typed differently, can't be paid twice.
+CREATE UNIQUE INDEX IF NOT EXISTS one_payment_per_invoice
+    ON payments (vendor_id, invoice_key(invoice_number));
 
 -- How much of each order line has been paid for.
 CREATE TABLE IF NOT EXISTS payment_lines (
@@ -102,9 +112,12 @@ CREATE OR REPLACE TRIGGER audit_log_append_only
     BEFORE UPDATE OR DELETE OR TRUNCATE ON audit_log
     FOR EACH STATEMENT EXECUTE FUNCTION refuse_audit_change();
 
--- Second lock: the app's account was never given permission to edit it.
+-- Second lock: the app's account may only do what is listed here. Revoking first
+-- means an old permission can't survive a change to this file.
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM invoice_app;
 GRANT USAGE ON SCHEMA public TO invoice_app;
 GRANT SELECT ON ALL TABLES IN SCHEMA public TO invoice_app;
-GRANT INSERT ON invoices, proposals, payments, payment_lines, escalations, audit_log TO invoice_app;
-GRANT UPDATE (fields) ON invoices TO invoice_app;
+GRANT INSERT ON invoices, proposals, payments, payment_lines, escalations TO invoice_app;
+-- Not "at" or "id", so an entry can't be backdated.
+GRANT INSERT (caller, tool, allowed, invoice_id, arguments, result) ON audit_log TO invoice_app;
 GRANT INSERT, UPDATE ON daily_uploads TO invoice_app;

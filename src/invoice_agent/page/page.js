@@ -7,6 +7,7 @@ const FIELDS = {
   invoice_date: "Date",
   po_number: "Purchase order",
   bank_account: "Bank account",
+  currency: "Currency",
   subtotal: "Subtotal",
   tax: "Tax",
   shipping: "Shipping",
