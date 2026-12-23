@@ -1,5 +1,6 @@
 """The scoring is tested on made-up results. None of these numbers describe the agent."""
 
+import argparse
 import asyncio
 import json
 from collections.abc import Sequence
@@ -14,14 +15,13 @@ from psycopg.rows import DictRow
 from test_cases import example_case
 from test_contracts import POLICY
 
-from evals.__main__ import evaluate
+from evals.__main__ import _dollars, evaluate
 from evals.baseline import gather_facts, match, rules_only
 from evals.report import RunInfo, to_json, to_markdown
-from evals.run import pick, run_cases
+from evals.run import CostLimitReached, pick, run_cases
 from evals.score import (
     Attempt,
     Rate,
-    Score,
     Verdict,
     invoice_key,
     judge,
@@ -338,15 +338,43 @@ def test_numbers_are_compared_the_way_the_database_does(
     assert row == {"key": invoice_key(number)}
 
 
+def answer(*reasons: Reason, fields: InvoiceFields | None = GOOD.truth) -> CaseResult:
+    """What the agent said. Nothing here was paid."""
+    result = PipelineResult(
+        invoice_id=1,
+        fields=fields,
+        proposal=None,
+        decision=Decision.from_reasons(list(reasons)),
+        cost_usd=Decimal(0),
+        seconds=0.0,
+    )
+    return CaseResult(case_id=GOOD.id, result=result, payments=[])
+
+
 def test_rules_only_escalates_when_the_invoice_could_not_be_read() -> None:
-    attempt = rules_only(GOOD, None, POLICY)
+    attempt = rules_only(GOOD, answer(Reason.PROCESSING_ERROR, fields=None), POLICY)
     assert not attempt.paid
     assert attempt.decision.reasons == [Reason.PROCESSING_ERROR]
 
 
-def test_rules_only_follows_the_real_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.fixture
+def open_gate(monkeypatch: pytest.MonkeyPatch) -> None:
+    """A gate that pays everything, standing in for the rules Noah writes."""
     monkeypatch.setattr("invoice_agent.gate.decide", lambda *_: Decision.from_reasons([]))
-    assert rules_only(GOOD, GOOD.truth, POLICY).payments == [right_payment(GOOD)]
+
+
+@pytest.mark.usefixtures("open_gate")
+def test_rules_only_ignores_what_the_matcher_led_to() -> None:
+    attempt = rules_only(GOOD, answer(Reason.MATCHER_CONCERN), POLICY)
+    assert attempt.payments == [right_payment(GOOD)]
+
+
+@pytest.mark.usefixtures("open_gate")
+@pytest.mark.parametrize("reason", [Reason.HIDDEN_TEXT, Reason.READING_MISMATCH])
+def test_the_matcher_gets_no_credit_for_the_page_check(reason: Reason) -> None:
+    attempt = rules_only(GOOD, answer(reason), POLICY)
+    assert not attempt.paid
+    assert attempt.decision.reasons == [reason]
 
 
 # Running cases --------------------------------------------------------------
@@ -391,12 +419,20 @@ class FakeAgent:
     """Saves the invoice and pays it, the way the real one would, then answers."""
 
     def __init__(
-        self, url: str, *, pays: bool = True, forgets: bool = False, amount: int = 25
+        self,
+        url: str,
+        *,
+        pays: bool = True,
+        forgets: bool = False,
+        amount: int = 25,
+        cost: str = "0.01",
     ) -> None:
+        self.cost, self.calls = Decimal(cost), 0
         self.url, self.pays, self.forgets, self.amount = url, pays, forgets, amount
 
     async def __call__(self, pdf: bytes, source_file: str) -> PipelineResult:
         assert pdf == b"%PDF made up"
+        self.calls += 1
         with db.connect(self.url) as conn:
             row = conn.execute(
                 "INSERT INTO invoices (source_file) VALUES (%s) RETURNING id", [source_file]
@@ -413,7 +449,7 @@ class FakeAgent:
             fields=GOOD.truth,
             proposal=None,
             decision=Decision.from_reasons([] if self.pays else [Reason.OVER_LIMIT]),
-            cost_usd=Decimal("0.01"),
+            cost_usd=self.cost,
             seconds=1.0,
         )
 
@@ -466,6 +502,7 @@ def test_a_missing_pdf_stops_the_run_before_it_costs_anything(tmp_path: Path) ->
 def test_a_whole_run_writes_its_files(database: tuple[str, str], folder: Path) -> None:
     out = folder / "out"
     result = evaluate(folder, None, out, FakeAgent(database[1]))
+    assert result
     assert (result.correct.count, result.wrong_payments) == (1, 1)
     assert len((out / "results.jsonl").read_text().splitlines()) == 2
     assert json.loads((out / "report.json").read_text())["agent"]["wrong_payments"] == 1
@@ -474,8 +511,8 @@ def test_a_whole_run_writes_its_files(database: tuple[str, str], folder: Path) -
 def test_the_unfinished_agent_runs_but_gets_no_score(
     database: tuple[str, str], folder: Path
 ) -> None:
-    result: Score = evaluate(folder, None, folder / "out", unfinished)
-    assert result.not_a_score
+    result = evaluate(folder, None, folder / "out", unfinished)
+    assert result and result.not_a_score
     assert "no score" in (folder / "out" / "report.md").read_text()
 
 
@@ -483,3 +520,56 @@ def test_psycopg_errors_are_not_hidden(folder: Path) -> None:
     """A dead database is a broken evaluation, not 60 escalations."""
     with pytest.raises(psycopg.OperationalError):
         run_cases(folder, [GOOD], unfinished, "postgresql://postgres@localhost:1/invoices_test")
+
+
+# The cost limit -------------------------------------------------------------
+
+THREE = [make_case(f"good-{n}") for n in range(3)]
+
+
+def run_three(database: tuple[str, str], folder: Path, agent: Any, max_cost: str) -> int:
+    """How many of the three cases ran."""
+    try:
+        return len(run_cases(folder, THREE, agent, database[0], max_cost=Decimal(max_cost)))
+    except CostLimitReached as stop:
+        return len(stop.results)
+
+
+@pytest.mark.parametrize(("max_cost", "ran"), [("0.40", 1), ("0.41", 2), ("0.80", 2), ("0.81", 3)])
+def test_no_invoice_starts_once_the_limit_is_spent(
+    database: tuple[str, str], folder: Path, max_cost: str, ran: int
+) -> None:
+    agent = FakeAgent(database[1], cost="0.40")
+    assert run_three(database, folder, agent, max_cost) == agent.calls == ran
+
+
+def test_an_unknown_cost_is_not_free(database: tuple[str, str], folder: Path) -> None:
+    async def crash(pdf: bytes, source_file: str) -> PipelineResult:
+        raise RuntimeError("boom")
+
+    async def loses_the_cost(pdf: bytes, source_file: str) -> PipelineResult:
+        return answer(Reason.PROCESSING_ERROR).result
+
+    for agent in (crash, loses_the_cost):
+        assert run_three(database, folder, agent, "0.10") == 1
+
+
+def test_a_stopped_run_keeps_its_results_but_gives_no_score(
+    database: tuple[str, str], folder: Path
+) -> None:
+    out = folder / "out"
+    agent = FakeAgent(database[1], cost="0.50", amount=2500)
+    assert evaluate(folder, None, out, agent, max_cost=Decimal("0.50")) is None
+    assert len((out / "results.jsonl").read_text().splitlines()) == 1
+    page = (out / "report.md").read_text()
+    assert "stopped, no score" in page
+    assert "$0.50 limit after 1 of 2 invoices" in page
+    assert "1 wrong payment." in page
+    assert "%" not in page
+    assert json.loads((out / "report.json").read_text())["is_a_score"] is False
+
+
+@pytest.mark.parametrize("text", ["0", "-1", "nan", "inf", "a dollar"])
+def test_a_limit_must_be_a_real_amount(text: str) -> None:
+    with pytest.raises(argparse.ArgumentTypeError):
+        _dollars(text)
