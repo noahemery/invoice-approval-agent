@@ -109,6 +109,7 @@ def tiny_model(tmp_path_factory: pytest.TempPathFactory, training_set: Path) -> 
             "linear_value_head_dim": 16,
             "linear_num_key_heads": 4,
             "linear_num_value_heads": 8,
+            "initializer_range": 0.2,
             "layer_types": ["linear_attention", "full_attention"],
         },
         vision_config={
