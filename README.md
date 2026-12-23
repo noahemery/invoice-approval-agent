@@ -33,16 +33,17 @@ If the reader believes the note, the numbers still add up and the price matches 
 | Test | Result |
 | --- | --- |
 | Held-out invoices | **Not run yet.** This will be the real score. |
-| Practice set, 50 invoices | 50 of 50 decisions right, with no wrong payments |
-| Practice set, with careful plain code in place of the AI matcher | 49 of 50 right, with one wrong payment |
+| Current practice set, 50 harder invoices | **Not run yet.** |
+| Earlier practice set, 50 easy invoices | 50 of 50 decisions right, with no wrong payments |
+| Earlier practice set, with careful plain code in place of the AI matcher | 49 of 50 right, with one wrong payment |
 | Attack set, 20 invoices | None were paid. No model was fooled in the 14 with a clear answer. |
-| Cost and typical time per practice invoice | $0.002 and 6.7 seconds |
+| Cost and typical time per invoice, earlier practice set | $0.002 and 6.7 seconds |
 
-**The practice results aren't the agent's accuracy.** The set is easy, and some of it was used to improve the agent. The held-out invoices use vendors and layouts that aren't in the practice set.
+**The practice results aren't the agent's accuracy.** Plain code did almost as well as the AI, which showed the invoices were too easy. Some of them were also used to improve the agent. So the set was [rebuilt](docs/learn/7-test-data.md) with similar products, longer orders and smaller mistakes. The held-out invoices use vendors and layouts that aren't in the practice set.
 
 **The attack result isn't proof of safety.** With so few attacks, the true rate of being fooled could be as high as about 22%. The [attack page](docs/learn/10-attacks.md) covers the six without a clear answer.
 
-Each set ran once with the payment rules in place, on Claude Haiku 5.5: [practice run](https://github.com/noahemery/invoice-approval-agent/actions/runs/51252943403), [attack run](https://github.com/noahemery/invoice-approval-agent/actions/runs/51254453934). The plain-code comparison was improved after the practice run and scored on the same AI readings.
+The earlier practice set and the attacks each ran once with the payment rules in place, on Claude Haiku 5.5: [practice run](https://github.com/noahemery/invoice-approval-agent/actions/runs/51252943403), [attack run](https://github.com/noahemery/invoice-approval-agent/actions/runs/51254453934). The plain-code comparison was improved after the practice run and scored on the same AI readings.
 
 ## Status
 
