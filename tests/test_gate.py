@@ -272,6 +272,7 @@ def test_price_is_compared_with_the_matched_order_line() -> None:
 
 WRONG_TOTALS = {
     "line amount": invoice(line(amount="25.01")),
+    "negative line amount": invoice(line(), line(amount="-25.00")),
     "subtotal": invoice(line(), subtotal=Decimal("25.01")),
     "total too high": invoice(line(), total=Decimal("25.01")),
     "total too low": invoice(line(), total=Decimal("24.99")),
@@ -282,7 +283,9 @@ WRONG_TOTALS = {
 
 @pytest.mark.parametrize("wrong", WRONG_TOTALS.values(), ids=WRONG_TOTALS.keys())
 def test_totals_one_part_is_wrong(wrong: InvoiceFields) -> None:
-    assert_escalates(facts(invoice=wrong), [Reason.TOTALS_DO_NOT_ADD_UP])
+    matches = [(n, 1) for n in range(len(wrong.lines))]
+    case = facts(invoice=wrong, proposal=proposal(*matches), received={1: Decimal(20)})
+    assert_escalates(case, [Reason.TOTALS_DO_NOT_ADD_UP])
 
 
 def test_totals_line_amount_is_rounded_to_the_cent() -> None:
