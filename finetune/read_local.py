@@ -14,7 +14,7 @@ import torch
 from peft import PeftModel
 from prompt import pdf_text, render_prompt
 from readings import append_reading, make_reading
-from train import BASE_MODEL, RUN_FILE, pick_dtype, vendor_key
+from train import BASE_MODEL, RUN_FILE, pick_dtype, require_gpu, vendor_key
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from invoice_agent.cases import Case, load_cases
@@ -30,10 +30,11 @@ def refuse_seen_vendors(cases: list[Case], run: dict[str, Any]) -> None:
 
 
 def read(args: argparse.Namespace) -> None:
+    require_gpu(args.cpu)
     cases = load_cases(args.data)
     base, name = args.model, args.model
     if args.adapter:
-        run = json.loads((args.adapter / RUN_FILE).read_text())
+        run = json.loads((args.adapter / RUN_FILE).read_text(encoding="utf-8"))
         refuse_seen_vendors(cases, run)
         base, name = run["base_model"], f"{run['base_model']} + {args.adapter.name}"
 
@@ -84,6 +85,7 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--model", default=BASE_MODEL, help="ignored when --adapter is given")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--max-new-tokens", type=int, default=2048)
+    parser.add_argument("--cpu", action="store_true", help="run without a GPU, for tests")
     return parser.parse_args(argv)
 
 

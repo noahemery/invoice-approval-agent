@@ -18,11 +18,13 @@ TEMPLATE = Path(__file__).with_name("review.html")
 
 
 def write_page(folder: Path) -> Path:
-    why = json.loads((folder / "why.json").read_text())
+    why = json.loads((folder / "why.json").read_text(encoding="utf-8"))
     cases = [_for_page(case, why[case.id], folder) for case in load_cases(folder)]
     data = json.dumps({"set": folder.name, "cases": cases}).replace("<", "\\u003c")
     page = folder / "review.html"
-    page.write_text(TEMPLATE.read_text().replace("/*DATA*/null", data))
+    page.write_text(
+        TEMPLATE.read_text(encoding="utf-8").replace("/*DATA*/null", data), encoding="utf-8"
+    )
     return page
 
 

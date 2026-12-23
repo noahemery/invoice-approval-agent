@@ -1,37 +1,55 @@
 # Fine-tuned invoice reader
 
-Trains a small open model, [Qwen3.5 4B](https://huggingface.co/Qwen/Qwen3.5-4B), to turn an invoice into the same fields the agent's reader returns. Then it compares that model with Claude on the same invoices.
+Trains a small open model, [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-2B), to turn an invoice into the same fields the agent's reader returns. Then it compares that model with Claude on the same invoices.
 
 **Status:** the code runs from start to finish with the real Qwen3.5 0.8B, a smaller version, on 13 training invoices. No full training run has happened, so there are no results yet.
 
 It is a separate project from the agent because its packages take up about 6 GB.
 
+## Which model for which GPU
+
+| GPU memory | Model | Why |
+| --- | --- | --- |
+| 8 GB, such as an RTX 3060 Ti | Qwen3.5 2B, the default | Needs about 5 GB |
+| 16 GB or more | Qwen3.5 4B, with `--model Qwen/Qwen3.5-4B` | Needs about 10 GB |
+
+The memory figures are [Unsloth's](https://unsloth.ai/docs/zh/mo-xing/qwen3.5/fine-tune.md), for its own training tool, so the trial below checks them for this code. Squeezing the 4B model into 8 GB would take 4-bit training, which the same page advises against for Qwen3.5 because it loses too much accuracy.
+
 ## Run it
 
-You need an NVIDIA GPU and [uv](https://docs.astral.sh/uv/). The first run downloads the model from Hugging Face.
+You need an NVIDIA GPU, a current driver and [uv](https://docs.astral.sh/uv/). `nvidia-smi` should list the card. The first run downloads the model from Hugging Face, about 5 GB for the 2B one. Allow 20 GB of disk space in total.
 
-1. From the repository's main folder, generate the training set. It goes into `data/train/`, and none of its vendors appear in the test sets.
+1. Set up from the repository's main folder. The second command makes the training invoices, and none of their vendors appear in the test sets.
 
    ```sh
+   git switch overnight
    uv run python -m generator train --count 5000 --seed 1
-   ```
-
-2. Do a short trial first. It shows whether the GPU has enough memory, and `seconds_this_session` in `runs/trial/run.json` shows how long the full run would take.
-
-   ```sh
    cd finetune
    uv sync
+   ```
+
+   **On Windows only,** swap in the PyTorch build that can use the GPU, and stop uv from swapping it back. Set the variable again in each new PowerShell window.
+
+   ```powershell
+   uv pip install --reinstall torch==2.16.0 --index-url https://download.pytorch.org/whl/cu132
+   $env:UV_NO_SYNC = "1"
+   ```
+
+2. Do a short trial. Close games and other programs that use the GPU first.
+
+   ```sh
    uv run python train.py --data ../data/train --out runs/trial --limit 200 --epochs 1
    ```
 
-   If it runs out of memory, add `--batch-size 1`.
+   The last line shows the minutes and GPU memory it took. The full run is 75 times as much training, so multiply the minutes by 75. If it runs out of memory, add `--model Qwen/Qwen3.5-0.8B`.
 
-   The log may say that `flash-linear-attention` is missing. The results are still right, but reading and training are slower. Adding it is worth a try before measuring cost: put `--with 'flash-linear-attention[cuda]'` after `uv run`. This hasn't been tested, because it needs a GPU.
-3. Train. If it stops partway, run the same command with `--resume`. It carries on from the end of the last full epoch.
+3. Train. Keep the computer from going to sleep. If it stops partway, run the same command with `--resume`. It carries on from the end of the last full epoch, and there are three.
 
    ```sh
    uv run python train.py --data ../data/train --out runs/first
    ```
+
+   The log may say that `flash-linear-attention` is missing. The results are still right, but reading and training are slower.
 
 4. Try the comparison on 10 practice invoices and read the results. `read_claude.py` costs money and needs `ANTHROPIC_API_KEY`. It uses Haiku 5.5, reads 10 invoices and stops at $1 unless you ask for more. Use what the GPU really costs per hour.
 
