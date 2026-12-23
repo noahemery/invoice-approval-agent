@@ -187,7 +187,7 @@ def table(
             raise ValueError("a table row doesn't fit on the page")
         parts[0].drawOn(canvas, x, top - height)
         if len(parts) < 2 or next_page is None:
-            return top - height
+            return float(top - height)
         top, grid = next_page(), parts[1]
 
 

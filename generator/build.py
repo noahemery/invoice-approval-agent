@@ -657,7 +657,7 @@ def unit_mismatch(draft: Draft) -> Plan:
         quantity=packed.quantity * pack,
         price=packed.price / pack,
         text=packed.item.single,
-        unit="ea",
+        unit="lb" if packed.item.single.endswith("per lb") else "ea",
         on_order=False,
     )
     billed = [loose if line is packed else line for line in lines]
@@ -985,6 +985,7 @@ def _extras(draft: Draft, plan: Plan) -> Extras:
             0: f"Shipment 1 of 2, packing slip {slip - 9}",
             half: f"Shipment 2 of 2, packing slip {slip}",
         }
+    codes = style.item_codes and all(line.text != line.code for line in lines)
     word = seller.name.split()[0].lower()
     phone = f"555-01{fixed.randint(10, 99)}"
     return Extras(
@@ -992,9 +993,7 @@ def _extras(draft: Draft, plan: Plan) -> Extras:
         contact=f"Tel {phone}  |  billing@{word}.example",
         remit_to=f"PO Box {fixed.randint(100, 9999)}, {seller.address.split(', ', 1)[1]}",
         ship_to=SHIP_TO,
-        codes=[line.code for line in lines]
-        if style.item_codes and plan.fields.lines[0].description != lines[0].code
-        else [],
+        codes=[line.code for line in lines] if codes else [],
         ordered=ordered if style.ordered_column else [],
         sections=sections,
     )
