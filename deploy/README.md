@@ -15,7 +15,7 @@ Nothing here is live yet. The Deploy workflow only runs when someone starts it b
 
 ## Set up once, about 30 minutes
 
-1. **AWS account.** Use [Sign up for AWS (advanced)](https://docs.aws.amazon.com/accounts/latest/reference/getting-started.html), which asks for a card, and choose the **Free** plan. Don't use the newer sign-up with Google or GitHub: on the free plan [its rules](https://docs.aws.amazon.com/accounts/latest/reference/scps-and-rcps-for-projects.html) block `iam:*Provider*`, so step 3 can't create the GitHub login. Then turn on two-step sign-in for the main login, and use `us-east-1` for everything.
+1. **AWS account.** Use [Sign up for AWS (advanced)](https://docs.aws.amazon.com/accounts/latest/reference/getting-started.html), which asks for a card, and choose the **Free** plan. These steps are written for that one. The newer sign-up with Google or GitHub [picks the region for you and limits permissions and services](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html), and nobody has tried this setup there. Then turn on two-step sign-in for the main login, and use `us-east-1` for everything.
 
    The free plan ends after six months or when the credits run out, whichever is first, and AWS closes the account. Upgrade before then to keep the demo up. AWS keeps the data for 90 days after that.
 2. **Database.** Create a free Postgres at [Neon](https://neon.com). Name the database `invoices`, not anything ending in `_test`, because the tests empty those. Then, on your own computer, put these in `.env`:
