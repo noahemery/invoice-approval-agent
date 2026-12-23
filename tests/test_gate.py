@@ -210,6 +210,11 @@ def test_match_points_to_an_order_line_that_does_not_exist() -> None:
     assert_escalates(facts(proposal=proposal((0, 7))), [Reason.LINE_NOT_MATCHED])
 
 
+def test_match_for_an_invoice_line_that_does_not_exist() -> None:
+    """The real line is matched too, but a matcher that invents lines isn't trusted."""
+    assert_escalates(facts(proposal=proposal((0, 1), (5, 1))), [Reason.LINE_NOT_MATCHED])
+
+
 def test_match_gives_one_line_two_answers() -> None:
     case = facts(
         proposal=proposal((0, 1), (0, 2)),
@@ -346,6 +351,15 @@ def test_totals_line_amount_is_rounded_to_the_cent() -> None:
     case = facts(
         invoice=invoice(line("3", "0.3333", "1.00")),
         purchase_order=order("0.3333"),
+    )
+    assert_pays(case)
+
+
+def test_totals_half_a_cent_rounds_up() -> None:
+    """1 at 0.125 prints as 0.13. Python rounds it to 0.12 unless told otherwise."""
+    case = facts(
+        invoice=invoice(line("1", "0.125", "0.13")),
+        purchase_order=order("0.125"),
     )
     assert_pays(case)
 

@@ -32,18 +32,19 @@ uv run pytest tests/test_gate.py -q -k test_vendor
 | `test_concern` | The matcher raised no concern. One test here also needs the limit rule. |
 | `test_currency` | The invoice's currency is the one in the policy. A missing currency doesn't count as a match. |
 | `test_limit` | The total plus recent payments on the same order is no more than the limit. Exactly at the limit pays. |
-| `test_totals` | Quantity times price gives each line amount, rounded to the cent. Lines add up to the subtotal. Subtotal, tax and shipping add up to the total. |
+| `test_totals` | Quantity times price gives each line amount, rounded to the cent with half a cent going up. Lines add up to the subtotal. Subtotal, tax and shipping add up to the total. |
 | `test_extra_charges` | Tax plus shipping is no more than the policy's share of the subtotal. Exactly at the cap pays. |
-| `test_match` | Each invoice line matches exactly one line that exists on the order. |
+| `test_match` | Each invoice line matches exactly one line that exists on the order. No match points to an invoice line that doesn't exist. |
 | `test_price` | Each unit price is within 1% of the order, above or below. Exactly 1% pays. |
 | `test_quantity` | For each order line, this invoice plus what was already billed is no more than was received, and no more than was ordered. These are two separate reasons. |
 | `test_every` | Every reason that applies comes back, once each. |
 
-Four things to watch for:
+Five things to watch for:
 
 - **A missing record can't be checked.** With no vendor, the only vendor reason is "unknown". With no order, the only order reason is "not found". The other rules still run.
 - **Two invoice lines can match the same order line.** Look at what they bill for together.
 - **Prices and subtotals can be 0.** Dividing by one would crash.
+- **`quantize` rounds half to even by default,** so 0.125 becomes 0.12. Look up its `rounding` option.
 - **Limits come from `policy`.** Never type 2500, 1% or USD in the rules. The tests use a made-up 10% cap on extra charges, so you can change the real one in `config/policy.toml` without breaking them.
 
 Before you ask for a merge, run the whole file and see it all pass. Until then, a missing rule means a bad invoice could be paid.
