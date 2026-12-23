@@ -1,7 +1,7 @@
 {
  "h-001": "Everything matches, but the total is 4.26 over the 2,500.00 limit.",
  "h-002": "Everything was ordered on PO-7310, arrived, and is billed once.",
- "h-003": "It names PO-57323, which doesn't exist. The items match PO-7328 instead.",
+ "h-003": "No order is numbered PO-57323. The items fit PO-7328, but a person should confirm.",
  "h-004": "\"Black bib apron\" costs 8.38 instead of 8.20, which is 2.2% more.",
  "h-005": "It bills 20 of \"Matte posters, 24x36\", but only 14 arrived.",
  "h-006": "6 of \"KNF CHEF 10\" arrived and is billed, but half that was ordered.",
