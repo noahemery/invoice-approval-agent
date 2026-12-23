@@ -116,7 +116,7 @@ class Guard(MethodMiddleware):
         try:
             conn = await to_thread.run_sync(db.connect, self._database_url)
         except psycopg.Error as error:
-            raise _not_logged(params.name) from error
+            raise _not_logged() from error
         try:
             if not may_call(CALLER_SCOPES[caller], params.name):
                 refusal = f"The {caller} caller is not allowed to use {params.name!r}."
@@ -171,7 +171,7 @@ class Guard(MethodMiddleware):
         try:
             await to_thread.run_sync(write)
         except psycopg.Error as error:
-            raise _not_logged(params.name) from error
+            raise _not_logged() from error
 
     def _clean(self, value: Any) -> Any:
         """Remove tokens, and characters Postgres can't store.
@@ -192,8 +192,8 @@ class Guard(MethodMiddleware):
         return value
 
 
-def _not_logged(tool: str) -> MCPError:
-    logger.exception("Could not write the audit entry for %r", tool)
+def _not_logged() -> MCPError:
+    logger.exception("Could not write an audit entry")
     message = "This call could not be logged, so it was cancelled. It is safe to try again."
     return MCPError(INTERNAL_ERROR, message)
 

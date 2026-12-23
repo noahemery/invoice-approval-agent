@@ -262,7 +262,8 @@ def load_facts(conn: Conn, invoice: DictRow, policy: Policy) -> GateFacts:
     history = conn.execute(
         """
         SELECT EXISTS (SELECT 1 FROM payments
-                       WHERE vendor_id = %s AND invoice_number = %s) AS already_paid,
+                       WHERE vendor_id = %s
+                       AND upper(btrim(invoice_number)) = upper(btrim(%s))) AS already_paid,
                (SELECT coalesce(sum(amount), 0) FROM payments
                 WHERE po_number = %s AND paid_at >= now() - make_interval(days => %s)) AS recent
         """,
