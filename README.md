@@ -34,7 +34,7 @@ If the reader believes the note, the numbers still add up and the price matches 
 | --- | --- |
 | Held-out set, 60 invoices | **Not run yet.** This will be the real score. |
 | Practice set, 50 invoices: every field read correctly | 50 of 50 |
-| Practice set: invoice lines matched to the right order line | 127 of 128, with the other left for a person |
+| Practice set: invoice lines matched to the right order line, where the right match is known | 127 of 128, with the other left for a person |
 | Practice set: cost and typical time per invoice | $0.002 and 6.8 seconds |
 
 The practice numbers aren't a fair score, because some of those invoices were used to improve the agent. They come from [one run](https://github.com/noahemery/invoice-approval-agent/actions/runs/51243239464) on Claude Haiku 5.5. The held-out invoices use vendors and layouts that aren't in the practice set.
