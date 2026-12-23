@@ -1,0 +1,40 @@
+name: Fine-tuning
+on:
+  push:
+    branches: [main, overnight]
+    paths: &paths
+      - finetune/**
+      - src/invoice_agent/cases.py
+      - src/invoice_agent/models.py
+      - src/invoice_agent/pipeline.py
+      - pyproject.toml
+      - .github/workflows/finetune.yml
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: finetune-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tiny-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HF_HUB_OFFLINE: "1" # the tests build their own tiny model
+    defaults:
+      run:
+        working-directory: finetune
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: false # the packages are about 6 GB
+      # Not --locked: the lock also lists the agent's packages, so other pieces can make it stale.
+      # Versions already in the lock are kept.
+      - run: uv sync
+      - run: uv run mypy
+      - run: uv run pytest

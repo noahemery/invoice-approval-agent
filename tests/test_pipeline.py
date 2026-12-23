@@ -2,6 +2,7 @@
 
 import asyncio
 import logging
+import threading
 from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
@@ -204,6 +205,55 @@ async def test_a_proposal_that_was_not_saved_is_not_paid(
     assert shop.payments() == []
 
 
+async def test_a_payment_that_failed_is_not_reported_as_paid(
+    api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    fail_after(monkeypatch, "execute_payment", run_it=False)
+    result = await run(monkeypatch, page(shop), reading(shop), matching(shop))
+    assert result.decision == PROCESSING_ERROR
+    assert saved_reasons(shop, result.invoice_id) == ["processing_error"]
+    assert shop.payments() == []
+
+
+async def test_a_page_check_that_crashes_stops_a_good_match(
+    api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The matcher has a valid reply ready, so only the failed check can stop the payment."""
+
+    def crash(*_: object) -> None:
+        raise RuntimeError
+
+    monkeypatch.setattr(pipeline, "check_page", crash)
+    result = await run(monkeypatch, page(shop), reading(shop), matching(shop))
+    assert result.proposal is None
+    assert result.decision == PROCESSING_ERROR
+    assert shop.payments() == []
+
+
+async def test_a_page_check_that_hangs_stops_a_good_match(
+    api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    finish = threading.Event()
+
+    def hang(*_: object) -> list[Reason]:
+        finish.wait(5)
+        return []
+
+    monkeypatch.setattr(pipeline, "check_page", hang)
+    monkeypatch.setattr(pipeline, "CHECK_SECONDS", 0.2)
+    result = await run(monkeypatch, page(shop), reading(shop), matching(shop))
+    finish.set()
+    assert result.proposal is None
+    assert result.decision == PROCESSING_ERROR
+    assert shop.payments() == []
+
+
+async def test_an_error_from_a_tool_is_raised(api: Api) -> None:
+    async with api.client(Caller.GATE) as client:
+        with pytest.raises(tools.ToolFailed, match="no invoice"):
+            await tools.call(client, "execute_payment", {"invoice_id": 2**30})
+
+
 async def test_a_payment_whose_answer_was_lost_is_reported_as_paid_once(
     api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -238,10 +288,13 @@ async def test_nothing_raises_when_the_server_is_down(
     assert result.decision == PROCESSING_ERROR
 
 
-async def test_the_log_names_the_error_but_not_the_invoice(
+async def test_the_log_names_the_bad_fields_but_not_what_the_invoice_said(
     api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger="invoice_agent")
-    await run(monkeypatch, page(shop), reading(shop), message(text({"vendor_id": "private words"})))
+    proposal = shop.proposal().model_dump(mode="json")
+    bad = proposal | {"vendor_id": "private words", "private name": 1}
+    await run(monkeypatch, page(shop), reading(shop), message(text(bad)))
     assert "matching failed" in caplog.text and "ValidationError" in caplog.text
-    assert "private words" not in caplog.text
+    assert "vendor_id: int_parsing" in caplog.text and "reply: extra_forbidden" in caplog.text
+    assert "private" not in caplog.text
