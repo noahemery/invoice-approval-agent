@@ -2,7 +2,15 @@
 
 Trains a small open model, [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-2B), to turn an invoice into the same fields the agent's reader returns. Then it compares that model with Claude on the same invoices.
 
-**Status:** a 200-invoice trial of Qwen3.5 2B finished on an RTX 3060 Ti in 4.7 minutes, using 6.9 GB of its 8 GB. By that pace a full run takes about 6 hours. None has happened yet, so there are no results.
+**Status:** Qwen3.5 2B trained for 6 hours on a set of 5,000 made-up invoices, on a home RTX 3060 Ti. It hasn't been tested on the held-out set yet, so the practice scores below aren't its accuracy.
+
+| 50 practice invoices | Every field right | Likely range |
+| --- | --- | --- |
+| Qwen3.5 2B before training | 23 | 33% to 60% |
+| Qwen3.5 2B after training | 49 | 90% to 100% |
+| Claude Haiku 5.5, [as the agent uses it](https://github.com/noahemery/invoice-approval-agent/actions/runs/51261479440) | 49 | 90% to 100% |
+
+Practice flatters both. The small model trained on invoices with the same layouts and products, and Claude's prompt was improved on this set.
 
 It is a separate project from the agent because its packages take up about 6 GB.
 
@@ -10,10 +18,10 @@ It is a separate project from the agent because its packages take up about 6 GB.
 
 | GPU memory | Model | Why |
 | --- | --- | --- |
-| 8 GB, such as an RTX 3060 Ti | Qwen3.5 2B, the default | The trial used 6.9 GB |
+| 8 GB, such as an RTX 3060 Ti | Qwen3.5 2B, the default | The weights take 3.5 GB. The full run asked for 13.9 GB, see below |
 | 16 GB or more | Qwen3.5 4B, with `--model Qwen/Qwen3.5-4B` | Needs about 10 GB |
 
-The 4B figure is [Unsloth's](https://unsloth.ai/docs/zh/mo-xing/qwen3.5/fine-tune.md), for its own training tool. The 2B model used more here than the 5 GB listed there, so expect the same of 4B. The weights alone take 3.5 GB for 2B and 7.8 GB for 4B. Squeezing the 4B model into 8 GB would take 4-bit training, which the same page advises against for Qwen3.5 because it loses too much accuracy.
+The 4B figure is [Unsloth's](https://unsloth.ai/docs/zh/mo-xing/qwen3.5/fine-tune.md), for its own training tool. The 2B model used more here than the 5 GB listed there, so expect the same of 4B. On the 8 GB card, the full run asked for 13.9 GB and still finished, probably because Windows lends the GPU some of the computer's own memory. On Linux it might run out instead. The weights alone take 3.5 GB for 2B and 7.8 GB for 4B. Squeezing the 4B model into 8 GB would take 4-bit training, which the same page advises against for Qwen3.5 because it loses too much accuracy.
 
 ## Run it
 
