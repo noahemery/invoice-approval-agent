@@ -24,6 +24,8 @@ COST_IF_UNKNOWN = Decimal("0.15")
 
 log = logging.getLogger(__name__)
 
+HELD_OUT = "heldout"  # the set whose single cases stay hidden
+
 
 class CostLimitReached(Exception):
     """The run stopped before the last case. The results so far are kept, but aren't a score."""
@@ -91,9 +93,12 @@ def _run_one(
     started = time.monotonic()
     try:
         result = asyncio.run(_with_timeout(process(pdf, case.pdf), timeout))
-    except Exception:
+    except Exception as error:
         # The agent promises never to raise. If it does, that counts as an escalation.
-        log.exception("%s: the agent raised instead of escalating", case.id)
+        if folder.name == HELD_OUT:  # the error could quote the invoice
+            log.error("the agent raised %s instead of escalating", type(error).__name__)
+        else:
+            log.exception("%s: the agent raised instead of escalating", case.id)
         result = PipelineResult(
             invoice_id=None,
             fields=None,

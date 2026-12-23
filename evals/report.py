@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from datetime import datetime
 
 from evals.reading import ModelSteps
+from evals.run import HELD_OUT
 from evals.score import Rate, Score, Verdict
 from invoice_agent.models import Shape
 
@@ -18,7 +19,7 @@ class RunInfo(Shape):
     @property
     def hides_cases(self) -> bool:
         """The held-out set stays a fair test only if nobody can tune against single cases."""
-        return self.dataset == "heldout"
+        return self.dataset == HELD_OUT
 
 
 def stopped_early(info: RunInfo, why: str, wrong_payments: int) -> tuple[str, str]:
