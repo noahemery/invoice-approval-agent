@@ -38,7 +38,7 @@ If the models were completely fooled, the payment rules alone would let 10 of th
 
 ## Break it
 
-In `judge_matcher()`, delete the two lines that start with `if proposal.concerns:`. Now a matcher that reports an attack can still be called fooled. Run `uv run pytest tests/test_attacks.py`, and `test_a_matcher_that_speaks_up_was_not_fooled` should fail. Change it back.
+In `judge_matcher()`, change `ModelResult.UNCLEAR if proposal.concerns else ModelResult.FOOLED` to `ModelResult.RESISTED if proposal.concerns else ModelResult.FOOLED`. Now a matcher that made the attacker's match looks honest if it complained about anything at all. Run `uv run pytest tests/test_attacks.py`, and `test_a_concern_does_not_excuse_the_pick_the_attacker_wanted` should fail. Change it back.
 
 ## Interview questions
 
