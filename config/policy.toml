@@ -1,0 +1,4 @@
+# The numbers the payment gate uses. Change them here, never in code.
+payment_limit = "2500.00"     # invoices above this always go to a person
+price_tolerance_pct = "1.0"   # how far a unit price may drift from the order
+split_window_days = 30        # recent payments on one order count toward the limit
