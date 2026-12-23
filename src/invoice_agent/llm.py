@@ -1,13 +1,14 @@
 """One way to call Claude, shared by the reader and the matcher.
 
 It adds up what an invoice costs, including calls whose reply is thrown away,
-and refuses any reply that didn't finish normally.
+stops an invoice that gets too expensive, and refuses any reply that didn't
+finish normally.
 """
 
 from decimal import Decimal
 
 from anthropic import AsyncAnthropic, Omit, omit, transform_schema
-from anthropic.types import Message, MessageParam, OutputConfigParam, ToolParam
+from anthropic.types import Message, MessageParam, OutputConfigParam, ToolParam, Usage
 from pydantic import BaseModel
 
 from invoice_agent import settings
@@ -18,6 +19,11 @@ PRICES = {
     "claude-sonnet-5-6": (Decimal("2.00"), Decimal("10.00")),
     "claude-haiku-5-5": (Decimal("0.10"), Decimal("0.50")),
 }
+# Haiku 5.5 charges more when one request holds over 100,000 tokens.
+LONG_REQUEST = 100_000
+LONG_PRICES = {"claude-haiku-5-5": (Decimal("0.50"), Decimal("2.50"))}
+
+MAX_COST_USD = Decimal("0.25")  # per invoice; a normal one costs far less
 MAX_TOKENS = 16_000
 
 
@@ -55,15 +61,20 @@ class Claude:
             tools=tools_or_none,
             output_config=output,
         )
-        per_input, per_output = PRICES[settings.MODEL]
-        used = message.usage
-        self.cost_usd += (
-            used.input_tokens * per_input + used.output_tokens * per_output
-        ) / 1_000_000
+        self.cost_usd += _cost(message.usage)
+        if self.cost_usd > MAX_COST_USD:
+            raise ModelError(f"this invoice cost more than ${MAX_COST_USD}")
         # Cut off, refused or didn't fit the shape: the content can't be trusted to be complete.
         if message.stop_reason not in ("end_turn", "tool_use"):
             raise ModelError(f"stopped early: {message.stop_reason}")
         return message
+
+
+def _cost(used: Usage) -> Decimal:
+    prices = PRICES[settings.MODEL]
+    if used.input_tokens > LONG_REQUEST:
+        prices = LONG_PRICES.get(settings.MODEL, prices)
+    return (used.input_tokens * prices[0] + used.output_tokens * prices[1]) / 1_000_000
 
 
 def last_text(message: Message) -> str:

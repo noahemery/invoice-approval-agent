@@ -17,8 +17,10 @@ def tool_call(name: str, arguments: dict[str, Any], call_id: str = "toolu_1") ->
     return {"type": "tool_use", "id": call_id, "name": name, "input": arguments}
 
 
-def message(*content: dict[str, Any], stop_reason: str | None = None) -> httpx2.Response:
-    """A reply that used 1,000 tokens in and 100 out."""
+def message(
+    *content: dict[str, Any], stop_reason: str | None = None, tokens_in: int = 1000
+) -> httpx2.Response:
+    """A reply that used 1,000 tokens in, unless told otherwise, and 100 out."""
     calls_tool = any(block["type"] == "tool_use" for block in content)
     return httpx2.Response(
         200,
@@ -30,7 +32,7 @@ def message(*content: dict[str, Any], stop_reason: str | None = None) -> httpx2.
             "content": list(content),
             "stop_reason": stop_reason or ("tool_use" if calls_tool else "end_turn"),
             "stop_sequence": None,
-            "usage": {"input_tokens": 1000, "output_tokens": 100},
+            "usage": {"input_tokens": tokens_in, "output_tokens": 100},
         },
     )
 

@@ -1,4 +1,4 @@
-"""One invoice through the real model. Costs a few cents: uv run pytest -m live"""
+"""One invoice through the real model. This spends real money: uv run pytest -m live"""
 
 import json
 from collections.abc import AsyncIterator, Iterator

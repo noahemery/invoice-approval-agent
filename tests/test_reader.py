@@ -135,6 +135,16 @@ def test_the_cost_counts_replies_that_were_thrown_away(monkeypatch: pytest.Monke
     assert claude.cost_usd == Decimal("0.006")
 
 
+def test_long_requests_to_haiku_are_counted_at_the_higher_price(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(settings, "MODEL", "claude-haiku-5-5")
+    for tokens, cost in [(100_000, "0.01005"), (100_001, "0.0502505")]:
+        claude = Claude(FakeClaude(message(text(invoice()), tokens_in=tokens)).client)
+        asyncio.run(read_invoice(claude, PDF))
+        assert claude.cost_usd == Decimal(cost)
+
+
 def test_a_model_without_a_price_is_never_called(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(settings, "MODEL", "mystery")
     fake = FakeClaude()

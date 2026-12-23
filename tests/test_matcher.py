@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from test_contracts import clean_facts
 from test_server import Api, Shop
 
-from invoice_agent import db
+from invoice_agent import db, settings
 from invoice_agent.access import TOOL_SCOPES, Caller, Scope
 from invoice_agent.llm import Claude, ModelError
 from invoice_agent.matcher import MAX_TURNS, match_invoice
@@ -101,6 +101,18 @@ async def test_a_model_that_never_answers_is_stopped(api: Api) -> None:
     with pytest.raises(ModelError, match="no proposal"):
         await match(api, fake)
     assert len(fake.requests) == MAX_TURNS
+
+
+async def test_an_invoice_that_gets_too_expensive_is_stopped(
+    api: Api, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """At $4 per million tokens, the second reply takes the total past $0.25."""
+    monkeypatch.setattr(settings, "MODEL", "claude-opus-5-6")
+    look_up = tool_call("find_vendors", {"name": "Acme"})
+    fake = FakeClaude(*[message(look_up, tokens_in=40_000) for _ in range(5)])
+    with pytest.raises(ModelError, match="cost more than"):
+        await match(api, fake)
+    assert len(fake.requests) == 2
 
 
 async def test_a_lookup_in_a_reply_that_stopped_early_is_not_run(api: Api, shop: Shop) -> None:
