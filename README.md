@@ -4,7 +4,7 @@ An AI agent that reads invoice PDFs, matches them to purchase orders and deliver
 
 An invoice is written by someone outside the company, so it can lie to the AI. The design starts from one question: **what happens when the model is fooled?**
 
-> **In progress.** The payment rules are the next piece. Until they're written, every invoice goes to a person. Payments are simulated and all the data is made up.
+> **In progress.** The payment rules are written. A fair score on held-out invoices comes next. Payments are simulated and all the data is made up.
 
 ![An AI model, the reader, turns the PDF into fields. Plain code compares those fields with the PDF. A second AI model, the matcher, finds the order but can't pay. A payment gate in plain code reloads the company's records and checks every rule, then either pays or asks a person.](docs/images/how-it-works.webp)
 
@@ -46,7 +46,7 @@ The practice numbers aren't a fair score, because some of those invoices were us
 | Reader, page check and matcher | Working |
 | MCP server, permissions and audit log | Working |
 | Scoring, with wrong payments counted separately | Working |
-| Payment rules | Not written yet |
+| Payment rules | Working |
 | All 20 attacks against the real model | Not run yet |
 | Demo page | Runs locally. AWS setup is written but not deployed. |
 | Small fine-tuned reader, to compare with Claude | Training code is written. No model trained yet. |

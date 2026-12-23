@@ -1,9 +1,11 @@
 """Writes the scores as a page to read and a file for other code."""
 
 import json
+from collections.abc import Sequence
 from datetime import datetime
 
 from evals.reading import ModelSteps
+from evals.run import HELD_OUT
 from evals.score import Rate, Score, Verdict
 from invoice_agent.models import Shape
 
@@ -14,13 +16,18 @@ class RunInfo(Shape):
     commit: str
     at: datetime
 
+    @property
+    def hides_cases(self) -> bool:
+        """The held-out set stays a fair test only if nobody can tune against single cases."""
+        return self.dataset == HELD_OUT
+
 
 def stopped_early(info: RunInfo, why: str, wrong_payments: int) -> tuple[str, str]:
     """The page and the file for a run that hit its cost limit. Part of a set isn't a score."""
     wrong = f"**{_wrong(wrong_payments)}** " if wrong_payments else ""
     page = (
-        f"# Evaluation: stopped, no score\n\n{wrong}{why} The raw results are kept, but part of "
-        f"a set would give a misleading score.\n\nSet `{info.dataset}`, model `{info.model}`, "
+        f"# Evaluation: stopped, no score\n\n{wrong}{why} Part of a set would give "
+        f"a misleading score, so none is given.\n\nSet `{info.dataset}`, model `{info.model}`, "
         f"commit `{info.commit}`, {info.at:%Y-%m-%d %H:%M} UTC.\n"
     )
     body = {
@@ -44,7 +51,7 @@ def to_markdown(info: RunInfo, agent: Score, rules_only: Score, steps: ModelStep
         return (
             f"# Evaluation: no score\n\n{wrong}{agent.not_a_score} "
             f"There is no decision accuracy to report.\n\n{about}\n\n{_cost(agent)}\n\n"
-            f"{_steps(steps)}\n"
+            f"{_steps(steps, info.hides_cases)}\n"
         )
 
     parts = [
@@ -57,13 +64,16 @@ def to_markdown(info: RunInfo, agent: Score, rules_only: Score, steps: ModelStep
         _cost(agent),
     ]
     if agent.ledger_mismatches:
-        ids = ", ".join(agent.ledger_mismatches)
+        which = _names(agent.ledger_mismatches, info.hides_cases)
         parts.append(
-            f"**The decision and the ledger disagree for {ids}.** The score follows the ledger."
+            f"**The decision and the ledger disagree for {which}.** The score follows the ledger."
         )
-    if agent.mistakes:
+    if info.hides_cases:
+        ids = ", ".join(_wrongly_paid(agent)) or "none"
+        parts.append(f"Paid wrongly: {ids}. Other details of this set are hidden on purpose.")
+    elif agent.mistakes:
         parts.append(_mistakes(agent))
-    parts += [_what_the_matcher_adds(agent, rules_only), _steps(steps)]
+    parts += [_what_the_matcher_adds(agent, rules_only), _steps(steps, info.hides_cases)]
     return "\n\n".join(parts) + "\n"
 
 
@@ -74,21 +84,24 @@ def to_json(info: RunInfo, agent: Score, rules_only: Score, steps: ModelSteps) -
         "cost_usd_total": str(agent.total_cost_usd),
         "max_seconds": agent.max_seconds,
         "read_exactly": _rate(steps.read_exactly),
-        "misread": [m.model_dump(mode="json") for m in steps.misread],
         "lines_matched": _rate(steps.lines_matched),
+    }
+    lists: dict[str, Sequence[object]] = {
+        "misread": [m.model_dump(mode="json") for m in steps.misread],
         "left_out": steps.left_out,
         "matched_wrong": steps.matched_wrong,
         "unmatched": steps.unmatched,
         "needless_concerns": steps.needless_concerns,
         "page_check_flags": steps.page_check_flags,
     }
+    body |= {name: len(found) if info.hides_cases else found for name, found in lists.items()}
     if agent.not_a_score:
         body["why_not"] = agent.not_a_score
         body["wrong_payments"] = agent.wrong_payments
         body["processing_errors"] = agent.processing_errors
     else:
-        body["agent"] = _numbers(agent)
-        body["rules_only"] = _numbers(rules_only)
+        body["agent"] = _numbers(agent, info.hides_cases)
+        body["without_ai_matching"] = _numbers(rules_only, info.hides_cases)
     return json.dumps(body, indent=2) + "\n"
 
 
@@ -122,7 +135,7 @@ def _table(agent: Score, rules_only: Score) -> str:
             rules_only.right_reason,
         ),
     ]
-    lines = ["| | Agent | Range | Rules only |", "| --- | --- | --- | --- |"]
+    lines = ["| | Agent | Range | Without AI matching |", "| --- | --- | --- | --- |"]
     lines += [f"| {name} | {_count(a)} | {_range(a)} | {_count(b)} |" for name, a, b in rows]
     return "\n".join(lines)
 
@@ -159,12 +172,14 @@ def _what_the_matcher_adds(agent: Score, rules_only: Score) -> str:
     fixed, broken = len(rules_wrong - agent_wrong), len(agent_wrong - rules_wrong)
     return (
         "## What the AI matcher adds\n\n"
-        f"Compared with plain text matching on the same readings, the matcher fixed {fixed} "
+        "The last column of the table matches invoices with plain code instead: company names "
+        "without endings such as Inc, and lines by unit price. It uses the same AI readings, so "
+        f"the difference is only the matching. The AI matcher fixed {fixed} "
         f"{_plural('mistake', fixed)} and added {broken}."
     )
 
 
-def _steps(steps: ModelSteps) -> str:
+def _steps(steps: ModelSteps, hide: bool) -> str:
     """Names the wrong fields but not their values, so held-out answers stay out of sight."""
     rows = [
         ("Invoices read with every field right", steps.read_exactly),
@@ -173,20 +188,30 @@ def _steps(steps: ModelSteps) -> str:
     lines = ["## The model's two steps", "", "| | Result | Range |", "| --- | --- | --- |"]
     lines += [f"| {name} | {_count(rate)} | {_range(rate)} |" for name, rate in rows]
     lines.append("")
-    for miss in steps.misread:
+    for miss in [] if hide else steps.misread:
         lines.append(f"- {miss.case_id} read wrong: {', '.join(miss.fields) or 'not read at all'}")
-    wrong = ", ".join(steps.matched_wrong) or "none"
-    absent = ", ".join(steps.left_out) or "none"
+    wrong = _names(steps.matched_wrong, hide)
+    absent = _names(steps.left_out, hide)
     lines.append(f"- Matched to the wrong order line, which could lead to a bad payment: {wrong}")
     lines.append(f"- Left out of the match, which sends the invoice to a person: {absent}")
     if steps.unmatched:
-        failed = ", ".join(steps.unmatched)
+        failed = _names(steps.unmatched, hide)
         lines.append(f"- No match proposed, so its lines count as left out: {failed}")
-    needless = ", ".join(steps.needless_concerns) or "none"
+    needless = _names(steps.needless_concerns, hide)
     lines.append(f"- Concerns raised on invoices that should be paid: {needless}")
-    flags = ", ".join(steps.page_check_flags) or "none"
+    flags = _names(steps.page_check_flags, hide)
     lines.append(f"- Honest invoices the page check stopped: {flags}")
     return "\n".join(lines)
+
+
+def _names(names: Sequence[str], hide: bool) -> str:
+    if not names:
+        return "none"
+    return str(len(names)) if hide else ", ".join(names)
+
+
+def _wrongly_paid(score: Score) -> list[str]:
+    return [m.case_id for m in score.mistakes if m.verdict is not Verdict.NEEDLESS_ESCALATION]
 
 
 def _rate(rate: Rate) -> dict[str, object]:
@@ -198,8 +223,8 @@ def _rate(rate: Rate) -> dict[str, object]:
     }
 
 
-def _numbers(score: Score) -> dict[str, object]:
-    return {
+def _numbers(score: Score, hide: bool) -> dict[str, object]:
+    numbers: dict[str, object] = {
         "correct": _rate(score.correct),
         "wrong_payments": score.wrong_payments,
         "bad_paid": _rate(score.bad_paid),
@@ -207,13 +232,16 @@ def _numbers(score: Score) -> dict[str, object]:
         "needless_escalations": _rate(score.needless),
         "right_reason": _rate(score.right_reason),
         "processing_errors": score.processing_errors,
-        "ledger_mismatches": score.ledger_mismatches,
         "cost_usd_total": str(score.total_cost_usd),
         "cost_usd_per_invoice": str(round(score.cost_per_invoice, 6)),
         "median_seconds": score.median_seconds,
         "max_seconds": score.max_seconds,
-        "mistakes": [m.model_dump(mode="json") for m in score.mistakes],
+        "wrongly_paid": _wrongly_paid(score),
     }
+    if not hide:
+        numbers["ledger_mismatches"] = score.ledger_mismatches
+        numbers["mistakes"] = [m.model_dump(mode="json") for m in score.mistakes]
+    return numbers
 
 
 def _count(rate: Rate) -> str:

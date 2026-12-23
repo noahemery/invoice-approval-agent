@@ -17,7 +17,7 @@ from test_contracts import POLICY
 
 from evals.__main__ import _dollars, evaluate, main
 from evals.baseline import gather_facts, match, rules_only
-from evals.reading import ModelSteps, right_lines, score_steps
+from evals.reading import Misread, ModelSteps, right_lines, score_steps
 from evals.report import RunInfo, to_json, to_markdown
 from evals.run import CostLimitReached, pick, run_cases
 from evals.score import (
@@ -32,7 +32,15 @@ from evals.score import (
 )
 from invoice_agent import db
 from invoice_agent.cases import Case, CaseResult, Records
-from invoice_agent.models import Decision, InvoiceFields, LineMatch, Outcome, Proposal, Reason
+from invoice_agent.models import (
+    Decision,
+    InvoiceFields,
+    LineMatch,
+    Outcome,
+    POStatus,
+    Proposal,
+    Reason,
+)
 from invoice_agent.pipeline import PipelineResult
 
 INFO = RunInfo(dataset="made-up", model="none", commit="abc", at=datetime(2026, 12, 23, tzinfo=UTC))
@@ -252,6 +260,49 @@ def report() -> tuple[str, dict[str, Any]]:
     return to_markdown(INFO, agent, plain, STEPS), json.loads(to_json(INFO, agent, plain, STEPS))
 
 
+def test_a_held_out_report_names_only_wrong_payments() -> None:
+    wrong, needless, ledger = (make_case(name) for name in ("h-1", "h-2", "h-3"))
+    bad = make_case("h-4", Reason.OVER_LIMIT)
+    cases = [wrong, needless, ledger, bad]
+    attempts = [
+        make_attempt(
+            wrong, payments=[right_payment(wrong).model_copy(update={"amount": Decimal(2500)})]
+        ),
+        make_attempt(needless, Reason.OVER_LIMIT),
+        make_attempt(ledger).model_copy(
+            update={"decision": Decision.from_reasons([Reason.OVER_LIMIT])}
+        ),
+        make_attempt(bad),
+    ]
+    agent = score(cases, attempts)
+    assert agent.ledger_mismatches == ["h-3"]
+    steps = STEPS.model_copy(
+        update={
+            "misread": [Misread(case_id="s-1", fields=["total"])],
+            "left_out": ["s-2 line 1"],
+            "matched_wrong": ["s-3 line 1", "s-3 line 2"],
+            "unmatched": ["s-4"],
+            "needless_concerns": ["s-5"],
+            "page_check_flags": ["s-6"],
+        }
+    )
+    shown = to_markdown(INFO, agent, agent, steps) + to_json(INFO, agent, agent, steps)
+    secret = ["s-1", "s-2", "s-3", "s-4", "s-5", "s-6", "h-2", "h-3"]
+    assert all(name in shown for name in secret)
+
+    info = INFO.model_copy(update={"dataset": "heldout"})
+    page, data = to_markdown(info, agent, agent, steps), to_json(info, agent, agent, steps)
+    assert not [name for name in secret if name in page + data]
+    assert "Paid wrongly: h-1, h-4." in page
+    assert "could lead to a bad payment: 2\n" in page
+    assert json.loads(data)["agent"]["wrongly_paid"] == ["h-1", "h-4"]
+    assert json.loads(data)["matched_wrong"] == 2
+
+    no_score = agent.model_copy(update={"not_a_score": "Not finished."})
+    page = to_markdown(info, no_score, agent, steps) + to_json(info, no_score, agent, steps)
+    assert not [name for name in secret if name in page]
+
+
 def test_the_page_shows_what_matters() -> None:
     page, _ = report()
     assert "83.3% of decisions correct" in page
@@ -260,7 +311,7 @@ def test_the_page_shows_what_matters() -> None:
     assert "$0.0244 per invoice" in page
     assert "Payments are simulated" in page
     # Plain matching missed all nine good ones. The agent got seven right but paid bad-0.
-    assert "the matcher fixed 7 mistakes and added 1." in page
+    assert "The AI matcher fixed 7 mistakes and added 1." in page
 
 
 def test_wrong_payments_are_listed_first() -> None:
@@ -273,40 +324,63 @@ def test_the_file_has_the_same_numbers() -> None:
     assert data["is_a_score"] is True
     assert data["agent"]["correct"]["count"] == 15
     assert data["agent"]["cost_usd_per_invoice"] == "0.024444"
-    assert data["rules_only"]["wrong_payments"] == 0
+    assert data["without_ai_matching"]["wrong_payments"] == 0
 
 
-# Rules only -----------------------------------------------------------------
+# Without AI matching ----------------------------------------------------------------
 
 
-def test_plain_matching_ignores_only_capitals_spaces_and_punctuation() -> None:
+@pytest.mark.parametrize(
+    ("printed", "known", "same"),
+    [
+        ("ACME  Supply.", "Acme Supply", True),
+        ("Bolt & Tool", "Bolt and Tool, Inc.", True),
+        ("Hi-Vale Safety", "Hivale Safety LLC", True),
+        ("Acme Supplies", "Acme Supply", False),
+        ("Acme", "Acme Supply", False),
+        ("Company", "Inc", False),
+    ],
+)
+def test_plain_matching_compares_company_names(printed: str, known: str, same: bool) -> None:
+    [vendor] = GOOD.records.vendors
+    records = GOOD.records.model_copy(
+        update={"vendors": [vendor.model_copy(update={"name": known})]}
+    )
+    found = match(misread(GOOD, vendor_name=printed), records, POLICY)
+    assert (found.vendor_id == vendor.id) is same
+
+
+def test_plain_matching_finds_lines_by_price() -> None:
     line = GOOD.truth.lines[0]
-    same = misread(
-        GOOD,
-        vendor_name="ACME  Supply.",
-        lines=[line.model_copy(update={"description": "bolts "})],
-    )
-    different = misread(
-        GOOD,
-        vendor_name="Acme Supplies",
-        lines=[line.model_copy(update={"description": "Hex bolts"})],
-    )
-    found = match(same, GOOD.records)
-    assert found.vendor_id == 1
-    assert [m.po_line_no for m in found.line_matches] == [1]
-    missed = match(different, GOOD.records)
-    assert missed.vendor_id is None
-    assert missed.line_matches == []
+    for price, matched_lines in [(line.unit_price, [1]), (line.unit_price * 2, [])]:
+        renamed = line.model_copy(update={"description": "HX BLT", "unit_price": price})
+        found = match(misread(GOOD, lines=[renamed]), GOOD.records, POLICY)
+        assert [m.po_line_no for m in found.line_matches] == matched_lines
 
 
-def test_plain_matching_copes_with_no_order_number() -> None:
-    found = match(misread(GOOD, po_number=None), GOOD.records)
-    assert found.po_number is None
-    assert found.line_matches == []
+def test_plain_matching_uses_the_wording_when_two_prices_are_the_same() -> None:
+    order = GOOD.records.purchase_orders[0]
+    line = GOOD.truth.lines[0]
+    twin = order.lines[0].model_copy(update={"line_no": 2, "description": "Washers"})
+    orders = [order.model_copy(update={"lines": [*order.lines, twin]})]
+    records = GOOD.records.model_copy(update={"purchase_orders": orders})
+    for wording, matched_lines in [("WASHERS", [2]), ("Nuts", [])]:
+        printed = misread(GOOD, lines=[line.model_copy(update={"description": wording})])
+        found = match(printed, records, POLICY)
+        assert [m.po_line_no for m in found.line_matches] == matched_lines
+
+
+def test_plain_matching_without_an_order_number_needs_exactly_one_that_fits() -> None:
+    order = GOOD.records.purchase_orders[0]
+    other = order.model_copy(update={"po_number": "PO-2"})
+    closed = other.model_copy(update={"status": POStatus.CLOSED})
+    for orders, expected in [([order], "PO-1"), ([order, closed], "PO-1"), ([order, other], None)]:
+        records = GOOD.records.model_copy(update={"purchase_orders": orders})
+        assert match(misread(GOOD, po_number=None), records, POLICY).po_number == expected
 
 
 def facts_for(invoice: InvoiceFields, records: Records) -> Any:
-    return gather_facts(invoice, match(invoice, records), records, POLICY)
+    return gather_facts(invoice, match(invoice, records, POLICY), records, POLICY)
 
 
 def paid_before(**changes: Any) -> Records:
@@ -749,3 +823,21 @@ def test_the_run_fails_on_a_wrong_payment_or_at_the_limit(
         "sys.argv", ["evals", str(folder), "--max-cost", max_cost, "--out", str(folder / "out")]
     )
     assert main() == code
+
+
+@pytest.mark.parametrize(("name", "is_shown"), [("practice", True), ("heldout", False)])
+def test_an_error_on_a_held_out_invoice_shows_no_details(
+    database: tuple[str, str],
+    folder: Path,
+    caplog: pytest.LogCaptureFixture,
+    name: str,
+    is_shown: bool,
+) -> None:
+    async def crash(pdf: bytes, source_file: str) -> PipelineResult:
+        raise KeyError("Acme owes 25.00")
+
+    named = folder.rename(folder.with_name(name))
+    run_cases(named, [GOOD], crash, database[0])
+    assert "KeyError" in caplog.text
+    assert ("Acme" in caplog.text) is is_shown
+    assert ("good" in caplog.text) is is_shown

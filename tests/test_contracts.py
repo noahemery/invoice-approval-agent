@@ -5,7 +5,6 @@ import pytest
 from pydantic import ValidationError
 
 from invoice_agent.access import CALLER_SCOPES, TOOL_SCOPES, Caller, may_call
-from invoice_agent.gate import decide
 from invoice_agent.models import (
     Decision,
     GateFacts,
@@ -74,10 +73,6 @@ def clean_facts() -> GateFacts:
         already_paid=False,
         recent_paid_on_order=Decimal("0.00"),
     )
-
-
-def test_nothing_is_paid_until_the_rules_exist() -> None:
-    assert decide(clean_facts(), POLICY).outcome is Outcome.ESCALATE
 
 
 def test_policy_loads_exact_money() -> None:

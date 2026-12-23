@@ -4,7 +4,7 @@
 | --- | --- | --- | --- |
 | 1 | Foundation | Tables, shared shapes, permissions list, CI | |
 | 2 | MCP server | `server.py`, `tests/test_server.py` | 1 |
-| 3 | Payment gate | `gate.py`, `tests/test_gate.py`. Tests are written for Noah, who writes the rules. | 1 |
+| 3 | Payment gate | `gate.py`, `tests/test_gate.py`. The rules, with a test for each. | 1 |
 | 4 | Reader and matcher | `reader.py`, `matcher.py`, `pipeline.py` | 1, 2 |
 | 4b | Page check | `page_check.py`, `tests/test_page_check.py` | 1 |
 | 5 | Practice run | Ten practice invoices from start to finish, results written down | 3, 4, 7 |
@@ -25,7 +25,7 @@ Implement every tool in `access.TOOL_SCOPES`. Give each caller its own token, co
 
 **3. Payment gate.** Beyond the rules in the design doc: tax plus shipping stays within `extra_charges_cap_pct` of the subtotal, the order number printed on the invoice (if any) is the matched order, quantities never exceed what was ordered even if more arrived, and the currency matches the policy.
 
-`decide()` gets everything it needs in `GateFacts` and returns every reason that applies, not only the first. Each `Reason` gets a test that triggers it alone and a boundary test where there is one, such as exactly at the limit. These tests fail until Noah writes the rules, so this pull request stays a draft.
+`decide()` gets everything it needs in `GateFacts` and returns every reason that applies, not only the first. Each `Reason` gets a test that triggers it alone and a boundary test where there is one, such as exactly at the limit.
 
 **4. Reader and matcher.** The reader returns `USD` for a plain dollar sign and null when no currency is shown. Fill in `process_invoice()` in `pipeline.py` and keep its signature. The reader gets the PDF and no tools. The matcher gets the reader's fields, not the PDF, and only the matcher token. Write the tool loop by hand with the Anthropic SDK. The model name comes from `settings.MODEL`. Clean invoices only.
 
