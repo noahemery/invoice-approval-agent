@@ -27,7 +27,9 @@ Nothing here is live yet. The Deploy workflow only runs when someone starts it b
 4. **Secrets.** In AWS Systems Manager, open Parameter Store. Create each of these as a **SecureString** with the default key:
    - `/invoice-agent/DATABASE_URL`: the `invoice_app` address from step 2, never the owner's.
    - `/invoice-agent/ANTHROPIC_API_KEY`
-   - Any other secret the app needs, such as the tool server's tokens. The last part of the name becomes the setting's name.
+   - `/invoice-agent/INTAKE_TOKEN`, `/invoice-agent/MATCHER_TOKEN` and `/invoice-agent/GATE_TOKEN`: a different value for each, from `openssl rand -hex 32`.
+
+   The last part of each name becomes the setting's name inside the app.
 5. **GitHub.** Under Settings, Secrets and variables, Actions, **Variables**, add `AWS_DEPLOY_ROLE` (from step 3) and `AWS_REGION`.
 
 ## Deploy

@@ -19,3 +19,19 @@ services:
       DATABASE_URL: postgresql://invoice_app:local-app@db:5432/invoices_test
     depends_on:
       db: { condition: service_healthy }
+
+  server:
+    build: .
+    command: ["invoice-agent", "serve", "--host", "0.0.0.0"]
+    environment:
+      DATABASE_URL: postgresql://invoice_app:local-app@db:5432/invoices_test
+      INTAKE_TOKEN: local-intake-token-for-simulated-data
+      MATCHER_TOKEN: local-matcher-token-for-simulated-data
+      GATE_TOKEN: local-gate-token-for-simulated-data-only
+    ports: ["127.0.0.1:8000:8000"]
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "python", "-c", "import socket; socket.create_connection(('127.0.0.1', 8000))"]
+      interval: 2s
+      retries: 30
