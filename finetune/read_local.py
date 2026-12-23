@@ -14,7 +14,7 @@ import torch
 from peft import PeftModel
 from prompt import pdf_text, render_prompt
 from readings import append_reading, make_reading
-from train import BASE_MODEL, RUN_FILE, pick_dtype
+from train import BASE_MODEL, RUN_FILE, pick_dtype, vendor_key
 from transformers import AutoModelForCausalLM, AutoTokenizer
 
 from invoice_agent.cases import Case, load_cases
@@ -22,14 +22,9 @@ from invoice_agent.cases import Case, load_cases
 
 def refuse_seen_vendors(cases: list[Case], run: dict[str, Any]) -> None:
     """A score on vendors the model trained on would look better than it is."""
-    trained_on = {name.casefold() for name in run["vendors"]}
-    seen = sorted(
-        {
-            case.truth.vendor_name
-            for case in cases
-            if case.truth.vendor_name.casefold() in trained_on
-        }
-    )
+    trained_on = {vendor_key(name) for name in run["vendors"]}
+    names = {case.truth.vendor_name for case in cases}
+    seen = sorted(name for name in names if vendor_key(name) in trained_on)
     if seen:
         raise SystemExit(f"{len(seen)} vendors here were in the training data, such as {seen[0]}")
 
@@ -67,9 +62,7 @@ def read(args: argparse.Namespace) -> None:
             )
         replies = output[:, inputs["input_ids"].shape[1] :].cpu()
         seconds = (time.perf_counter() - started) / len(batch)
-        for case, text, prompt_mask, reply in zip(
-            batch, texts, inputs["attention_mask"], replies, strict=True
-        ):
+        for case, text, reply in zip(batch, texts, replies, strict=True):
             append_reading(
                 args.out,
                 make_reading(
@@ -78,8 +71,6 @@ def read(args: argparse.Namespace) -> None:
                     reply=tokenizer.decode(reply, skip_special_tokens=True) if text else None,
                     problem=None if text else "no text layer",
                     seconds=seconds,
-                    input_tokens=int(prompt_mask.sum()),
-                    output_tokens=int((reply != tokenizer.pad_token_id).sum()),
                 ),
             )
         print(f"{start + len(batch)} of {len(cases)} read")
