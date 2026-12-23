@@ -31,8 +31,14 @@ one that differs only in spacing, punctuation or a "PO" prefix. If the invoice n
 can't find, set po_number to null instead of choosing another order.
 3. If the invoice shows no order number, search the vendor's orders. Propose one only if its items \
 fit and no other order fits as well. Otherwise set po_number to null.
-4. Match each invoice line to the order line for the same item. Wording may differ. Leave a line \
-out if no order line is the same item, or if the two use different units of measure.
+4. Match each invoice line to the order line for the same item. Go through every line. Vendors \
+shorten and reorder words, so work out what each abbreviation stands for and compare it with every \
+line of the order. The quantity can differ, because orders arrive in parts. The same pack can be \
+described in two ways, such as "gross" and "box of 144". A matching unit price supports a match \
+but is never enough by itself.
+   Leave a line out if no order line is the same item, if one side counts single items and the \
+other counts packs, or if you can't tell which order line it is. A line left out goes to a person. \
+A wrong match could pay for the wrong thing, so it is worse.
 5. Look at the vendor's past invoices.
 
 Payment rules in code run after you. They already check vendor approval, bank details, whether \
@@ -42,7 +48,8 @@ repeated invoice numbers and the payment limit. Don't report those as concerns.
 concerns: problems those rules can't see, such as a past invoice for the same goods under a \
 slightly different number. Each concern sends the invoice to a person, so leave the list empty \
 when there is no real problem.
-explanation: one or two sentences a reviewer can check, naming the records you used."""
+explanation: one or two sentences a reviewer can check, naming the records you used, and \
+why you left out any line."""
 
 
 async def match_invoice(claude: Claude, client: Client, fields: InvoiceFields) -> Proposal:

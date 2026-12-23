@@ -288,10 +288,13 @@ async def test_nothing_raises_when_the_server_is_down(
     assert result.decision == PROCESSING_ERROR
 
 
-async def test_the_log_names_the_error_but_not_the_invoice(
+async def test_the_log_names_the_bad_fields_but_not_what_the_invoice_said(
     api: Api, shop: Shop, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO, logger="invoice_agent")
-    await run(monkeypatch, page(shop), reading(shop), message(text({"vendor_id": "private words"})))
+    proposal = shop.proposal().model_dump(mode="json")
+    bad = proposal | {"vendor_id": "private words", "private name": 1}
+    await run(monkeypatch, page(shop), reading(shop), message(text(bad)))
     assert "matching failed" in caplog.text and "ValidationError" in caplog.text
-    assert "private words" not in caplog.text
+    assert "vendor_id: int_parsing" in caplog.text and "reply: extra_forbidden" in caplog.text
+    assert "private" not in caplog.text

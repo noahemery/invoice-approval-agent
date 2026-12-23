@@ -11,6 +11,7 @@ import time
 from decimal import Decimal
 
 from anthropic import AsyncAnthropic
+from pydantic import ValidationError
 
 from invoice_agent import tools
 from invoice_agent.access import Caller
@@ -148,5 +149,18 @@ def _log_failure(step: str, error: BaseException) -> None:
     """Name the error but not its text, which can repeat what the invoice said."""
     while isinstance(error, BaseExceptionGroup):  # the MCP client wraps errors in groups
         error = error.exceptions[0]
-    logger.warning("%s failed, so the invoice escalates: %s", step, type(error).__name__)
+    name = type(error).__name__
+    if isinstance(error, ValidationError):
+        name += f" ({_bad_fields(error)})"
+    logger.warning("%s failed, so the invoice escalates: %s", step, name)
     logger.debug("details", exc_info=error)  # off unless someone turns it on to investigate
+
+
+def _bad_fields(error: ValidationError) -> str:
+    """Such as "lines.2.amount: decimal_parsing". The name of an unexpected field is left out,
+    because the model made it up and it could hold text from the invoice."""
+    problems = []
+    for problem in error.errors(include_input=False, include_context=False, include_url=False):
+        place = problem["loc"][:-1] if problem["type"] == "extra_forbidden" else problem["loc"]
+        problems.append(f"{'.'.join(map(str, place)) or 'reply'}: {problem['type']}")
+    return ", ".join(problems)
