@@ -16,6 +16,7 @@ from generator.review import write_page
 from generator.shapes import Catalog
 from invoice_agent.cases import load_cases, load_records
 from invoice_agent.models import Outcome
+from invoice_agent.page_check import check_page
 from invoice_agent.policy import load_policy
 
 ROOT = Path(__file__).parents[1]
@@ -101,6 +102,13 @@ def test_every_value_in_the_answer_is_printed_on_the_pdf(catalog: Catalog) -> No
     for case in load_cases(folder(catalog)):
         if case.made_by == "generator":  # a hand-made one may be a scan
             assert missing_from_pdf(folder(catalog) / case.pdf, case.truth) == [], case.id
+
+
+@SETS
+def test_the_page_check_accepts_every_generated_invoice(catalog: Catalog) -> None:
+    for case in load_cases(folder(catalog)):
+        if case.made_by == "generator":
+            assert check_page((folder(catalog) / case.pdf).read_bytes(), case.truth) == [], case.id
 
 
 @SETS
