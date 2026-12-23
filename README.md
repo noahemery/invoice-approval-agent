@@ -61,7 +61,7 @@ It cost $0.0027 per invoice and typically took 9.3 seconds.
 | Scoring, with wrong payments counted separately | Working |
 | Payment rules | Working |
 | Demo page | Runs locally. AWS setup is written but not deployed. |
-| Small fine-tuned reader, to compare with Claude | Trained on a home GPU. Not yet tested on the held-out invoices. |
+| Small fine-tuned reader, to compare with Claude | Trained, but not used by the agent. It read 42 of the 60 held-out invoices fully right, and Claude read 46. [Results](finetune/README.md#results) |
 
 ## Run it
 
