@@ -30,9 +30,9 @@ missing value: a later step looks for exactly those problems.
 1250.00.
 - tax and shipping: use 0.00 when the invoice doesn't show one.
 - subtotal: if none is shown and there is no tax or shipping, repeat the total.
-- lines: every billed line, in order. The description is as printed, without the item code, \
-quantity or unit from the columns beside it. The quantity is without its unit. Leave out subtotal, \
-tax, shipping and total rows.
+- lines: every billed line, in order. The description is as printed, without adding the item \
+code, quantity or unit from other columns. If a code is all that names the item, the code is the \
+description. The quantity is without its unit. Leave out subtotal, tax, shipping and total rows.
 - invoice_date: null if missing, or if day and month can't be told apart.
 - po_number: the buyer's purchase order number, exactly as printed. Null if there isn't one.
 - currency: the three-letter code. A plain dollar sign means USD, unless the \
