@@ -48,7 +48,8 @@ Set invoice to null and say why in problem when the document can't be copied fai
 Otherwise set problem to null."""
 
 PRINTED_NUMBER = re.compile(r"\$?\s*(\d{1,3}(?:,\d{3})+|\d+)(\.\d+)?")
-UNIT = re.compile(r"\s+[A-Za-z]+\.?$")
+# Counting words aren't units: "5 thousand" is 5000, so it must fail and not become 5.
+UNIT = re.compile(r"\s+(?!(?:hundreds?|thousands?|millions?|[ckm]|mm)\b)[a-z]+\.?$", re.IGNORECASE)
 
 
 def _plain_number(text: str) -> str:
