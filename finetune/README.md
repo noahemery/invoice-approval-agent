@@ -2,15 +2,36 @@
 
 Trains a small open model, [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-2B), to turn an invoice into the same fields the agent's reader returns. Then it compares that model with Claude on the same invoices.
 
-**Status:** Qwen3.5 2B trained for 6 hours on a set of 5,000 made-up invoices, on a home RTX 3060 Ti. It hasn't been tested on the held-out set yet, so the practice scores below aren't its accuracy.
+**Status:** Qwen3.5 2B trained for 6 hours on a set of 5,000 made-up invoices, on a home RTX 3060 Ti.
 
-| 50 practice invoices | Every field right | Likely range |
+## Results
+
+These are the 60 held-out invoices, with vendors and layouts that aren't in the training set. Each model read them once. An invoice counts only if every field is right.
+
+| Model | Every field right | Likely range |
 | --- | --- | --- |
-| Qwen3.5 2B before training | 23 | 33% to 60% |
-| Qwen3.5 2B after training | 49 | 90% to 100% |
-| Claude Haiku 5.5, [as the agent uses it](https://github.com/noahemery/invoice-approval-agent/actions/runs/51261479440) | 49 | 90% to 100% |
+| Qwen3.5 2B before training | 27 of 60 (45%) | 33% to 58% |
+| **Qwen3.5 2B after training** | **42 of 60 (70%)** | 57% to 80% |
+| Claude Haiku 5.5, [as the agent uses it](https://github.com/noahemery/invoice-approval-agent/actions/runs/51264667264) | 46 of 60 (77%) | 65% to 86% |
 
-Practice flatters both. The small model trained on invoices with the same layouts and products, and Claude's prompt was improved on this set.
+- **Training helped.** The trained model got 20 invoices right that the untrained one missed, and missed 5 that it got right.
+- **Claude scored higher, but 60 invoices are too few to be sure it's better.** The ranges overlap.
+- **It doesn't carry over well to new layouts.** On 50 practice invoices, which share their four layouts with the training set, it got 49 right, up from 23. Claude also got [49](https://github.com/noahemery/invoice-approval-agent/actions/runs/51261479440) there.
+- **The two scores were counted by different scripts.** `compare.py` ignores extra spaces inside a field and the agent's report doesn't, so Claude's score could be slightly low.
+- **The right answers still need a check by hand,** as the main README says.
+
+This set is now used up for this model. Changing the model because of this result and scoring it here again wouldn't be a fair test.
+
+### What reading costs
+
+Reading is one of the agent's two model steps. Its cost on the held-out set wasn't recorded separately, so this is an estimate.
+
+| | Per invoice | Where it comes from |
+| --- | --- | --- |
+| Claude Haiku 5.5 | about $0.0005 or more | [One easy invoice](https://github.com/noahemery/invoice-approval-agent/actions/runs/51239639716): 3,634 tokens in, 372 out. Reading and matching a held-out invoice cost $0.0027 on average. |
+| Trained Qwen3.5 2B | $0.0001 to $0.0004 | 3.58 seconds on an RTX 3060 Ti, at [$0.09](https://getdeploying.com/gpus/nvidia-rtx-3060-ti) to [$0.38](https://computeprices.com/providers/vast/gpus/rtx-3060-ti) an hour to rent one (December 23, 2026) |
+
+The GPU figure assumes it's busy all the time. One that sits idle costs more per invoice than Claude, so the small model only saves money at high volume.
 
 It is a separate project from the agent because its packages take up about 6 GB.
 
