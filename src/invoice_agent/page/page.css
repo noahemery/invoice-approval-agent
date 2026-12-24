@@ -5,6 +5,13 @@
   font-display: swap;
 }
 @font-face {
+  font-family: "Source Serif";
+  src: url("fonts/source-serif-italic.woff2") format("woff2");
+  font-weight: 200 900;
+  font-style: italic;
+  font-display: swap;
+}
+@font-face {
   font-family: "Libre Franklin";
   src: url("fonts/libre-franklin.woff2") format("woff2");
   font-weight: 100 900;
@@ -34,9 +41,35 @@ a { color: var(--navy); text-underline-offset: 0.2em; }
 h1, h2, legend, .name { color: var(--navy); font-family: var(--serif); font-optical-sizing: auto; }
 h2, legend { padding: 0; font-size: 1.5rem; font-weight: 500; line-height: 1.2; }
 
+/* The intro: an engraved certificate. The demo opens from it. */
+#intro { display: grid; grid-template-columns: minmax(0, 60rem); place-content: center; justify-items: center; gap: 1rem; min-height: 100vh; min-height: 100svh; padding: clamp(0.75rem, 2.5vh, 2rem) clamp(0.75rem, 3vw, 2.5rem); background: var(--tint); }
+.certificate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  justify-items: center;
+  width: 100%;
+  padding: clamp(1rem, 3.5vh, 2.5rem) clamp(0.5rem, 4vw, 4rem) clamp(1rem, 3vh, 2rem);
+  border: clamp(2rem, 5vw, 4rem) solid transparent;
+  border-image: url("frame.svg") 72 round;
+  background: #fff;
+  box-shadow: 0 1px 2px #12304a33, 0 12px 34px #12304a24;
+  text-align: center;
+}
+.certificate img { width: clamp(4rem, 14vh, 9rem); height: auto; }
+.certificate h1 { max-width: none; margin-top: 0.35em; font-size: clamp(2.1rem, 5.6vw, 4.1rem); outline: none; }
+.lede { max-width: 34rem; margin-top: 0.9rem; font-size: clamp(1.05rem, 1.6vw, 1.25rem); text-wrap: balance; }
+.for { margin-top: 0.6rem; color: var(--quiet); font: italic 1.1rem/1.4 var(--serif); text-wrap: balance; }
+.go { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.9rem 1.75rem; margin-top: 1.6rem; }
+.signed { display: grid; grid-template-columns: repeat(3, 1fr); max-width: 46rem; gap: clamp(0.75rem, 4vw, 3rem); width: 100%; margin-top: clamp(1.5rem, 5vh, 3rem); border: 0; }
+.signed div { display: flex; flex-direction: column; }
+.signed dd, .signed dt { padding: 0; border: 0; text-align: center; }
+.signed dd { padding-bottom: 0.3rem; border-bottom: 1px solid var(--navy); color: var(--navy); font: italic 500 clamp(0.95rem, 2.2vw, 1.4rem)/1.2 var(--serif); white-space: nowrap; }
+#intro .caption { margin: 0; text-align: center; text-wrap: balance; }
+.signed dt { padding-top: 0.35rem; font-size: 0.875rem; }
+
 /* Top of the page */
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 2rem; padding-block: 1.1rem; }
-.name { font-size: 1.3rem; font-weight: 650; }
+.name { font-size: 1.3rem; font-weight: 650; text-decoration: none; }
 nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.75rem; font-size: 0.95rem; }
 nav a { text-decoration: none; }
 nav a:hover { text-decoration: underline; }
@@ -54,7 +87,7 @@ nav a:hover { text-decoration: underline; }
 }
 .hero::after { content: ""; position: relative; display: block; height: 14px; background: #fff url("border.svg") repeat-x center; }
 .hero .wide { position: relative; padding-block: 2.25rem; }
-h1 { max-width: 19em; font-size: clamp(2rem, 4vw, 3rem); font-weight: 400; line-height: 1.1; letter-spacing: -0.012em; text-wrap: balance; }
+h1 { max-width: 19em; outline: none; font-size: clamp(2rem, 4vw, 3rem); font-weight: 400; line-height: 1.1; letter-spacing: -0.012em; text-wrap: balance; }
 .hero p { max-width: 38rem; margin-top: 0.85rem; font-size: 1.1rem; }
 
 main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 23vw, 21rem); gap: clamp(1.75rem, 2.8vw, 2.5rem); padding-block: 2.25rem 3.5rem; }
@@ -113,7 +146,8 @@ fieldset:disabled label { cursor: wait; }
 @keyframes land { from { scale: 1.7; opacity: 0; } }
 
 .bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0.75rem 1.5rem; margin-top: 1.25rem; }
-button {
+button, .button {
+  display: inline-block;
   padding: 0.8rem 1.5rem;
   border: 0;
   border-radius: 3px;
@@ -121,9 +155,10 @@ button {
   color: #fff;
   font: inherit;
   font-weight: 600;
+  text-decoration: none;
   cursor: pointer;
 }
-button:hover { background: #1d4668; }
+button:hover, .button:hover { background: #1d4668; }
 button:disabled { background: #6d8092; cursor: default; }
 
 /* The decision */
@@ -196,11 +231,23 @@ footer :focus-visible { outline-color: #fff; }
 }
 @media (max-width: 40rem) {
   .hero::before { right: -27rem; }
+  .certificate { padding-inline: 0.75rem; }
+  .certificate h1 { font-size: 1.9rem; }
+  .lede { font-size: 1rem; }
+  .for { font-size: 1rem; }
+  .go { margin-top: 1.2rem; }
+  .signed { gap: 0.6rem; }
+  .signed dt { font-size: 0.8rem; }
   .top { padding-block: 0.8rem; }
   .hero .wide { padding-block: 1.75rem; }
   .hero p { font-size: 1rem; }
   main { gap: 2rem; padding-block: 1.75rem 2.5rem; }
   #invoice { margin-inline: -1rem; padding: 1rem; }
+}
+@media (max-width: 23rem) {
+  .signed { gap: 0.3rem; }
+  .signed dd { font-size: 0.8rem; }
+  .signed dt { font-size: 0.75rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }

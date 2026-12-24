@@ -224,7 +224,19 @@ document.addEventListener("dragleave", (event) => {
 document.addEventListener("drop", (event) => {
   event.preventDefault();
   $("paper").classList.remove("over");
-  if (!$("choices").disabled) chooseOwn(event.dataTransfer.files[0]);
+  if (!$("choices").disabled && !$("demo").hidden) chooseOwn(event.dataTransfer.files[0]);
 });
 
+// The plain address opens the intro. Any #part of the demo skips it, so links and Back work.
+function showPart(event) {
+  const part = location.hash.slice(1);
+  $("intro").hidden = Boolean(part);
+  $("demo").hidden = !part;
+  if (part && part !== "demo") $(part)?.scrollIntoView();
+  else scrollTo({ top: 0, behavior: "instant" });
+  if (event) $(part ? "headline" : "title").focus({ preventScroll: true });
+}
+
+addEventListener("hashchange", showPart);
+showPart();
 showSamples();

@@ -11,9 +11,26 @@
   <script src="page.js" defer></script>
 </head>
 <body>
+  <section id="intro" aria-labelledby="title">
+    <div class="certificate">
+      <img src="seal.svg" width="204" height="204" alt="">
+      <h1 id="title" tabindex="-1">Invoice Approval Agent</h1>
+      <p class="lede">Give it an invoice. It finds the order, checks every payment rule, then pays the bill or hands it to a person.</p>
+      <p class="for">Built for whoever checks each bill against its order by hand.</p>
+      <p class="go"><a class="button" href="#demo">Open the demo</a> <a href="#how">See how it decides</a></p>
+      <dl class="signed">
+        <div><dd>AI models</dd><dt>Read and match</dt></div>
+        <div><dd>Plain code</dd><dt>Decides</dt></div>
+        <div><dd>Noah Emery</dd><dt>Built it</dt></div>
+      </dl>
+    </div>
+    <p class="caption">A demonstration with a made-up company. No money moves.</p>
+  </section>
+
+  <div id="demo" hidden>
   <header>
     <div class="top wide">
-      <p class="name">Invoice Approval Agent</p>
+      <a class="name" href="#">Invoice Approval Agent</a>
       <nav>
         <a href="#how">How it decides</a>
         <a href="https://github.com/noahemery">Noah Emery on GitHub</a>
@@ -21,7 +38,7 @@
     </div>
     <div class="hero">
       <div class="wide">
-        <h1>Checks every invoice against its order before paying it</h1>
+        <h1 id="headline" tabindex="-1">Checks every invoice against its order before paying it</h1>
         <p>AI models read the invoice and find the order it belongs to. Plain code makes the decision, and anything unusual goes to a person.</p>
       </div>
     </div>
@@ -110,5 +127,6 @@
       <p>Built by <a href="https://github.com/noahemery">Noah Emery</a></p>
     </div>
   </footer>
+  </div>
 </body>
 </html>
