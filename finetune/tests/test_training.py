@@ -65,7 +65,7 @@ def test_too_long_invoices_stop_training_instead_of_being_cut(
         train.build_examples(load_cases(training_set), training_set, tokenizer, max_tokens=50)
 
 
-@pytest.mark.parametrize("name", ["heldout", "practice", "attacks", "dev", "final"])
+@pytest.mark.parametrize("name", ["heldout", "practice", "attacks", "dev", "dev2", "final"])
 def test_test_sets_cannot_be_trained_on(tmp_path: Path, name: str) -> None:
     with pytest.raises(SystemExit, match="is for testing"):
         train.load_training_cases(tmp_path / name)

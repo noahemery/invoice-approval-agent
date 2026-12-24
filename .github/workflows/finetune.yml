@@ -4,6 +4,7 @@ on:
     branches: [main, overnight]
     paths: &paths
       - finetune/**
+      - data/*/cases.jsonl
       - src/invoice_agent/cases.py
       - src/invoice_agent/llm.py
       - src/invoice_agent/models.py
