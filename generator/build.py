@@ -39,6 +39,8 @@ FEES = ["Rush handling fee", "Fuel surcharge", "Small order charge"]
 FREIGHT = [Decimal(charge) for charge in ("8.95", "12.50", "14.95", "18.75", "24.00", "32.40")]
 # How many lines an invoice has. Most are short, and some run onto a second page.
 LINE_COUNTS = [1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 7, 8, 9, 10, 12, 14, 17]
+# How order numbers look in a varied set. Most companies have one way, so "PO-" is the usual one.
+ORDER_NUMBERS = ["PO-{n}", "PO-{n}", "PO{n}", "{n}", "P-{n}", "TW-{n}", "45{n:08d}", "{n}-26"]
 CARRIERS = ["Ground", "Our truck", "Freight, prepaid", "Customer pickup"]
 REPS = ["R. Ellison", "T. Okafor", "M. Lindqvist", "House account"]
 SHIP_TO = ("Tamarack Works, Plant 2", "Receiving Dock B, 210 Siding Street, Calder Falls, OH 44998")
@@ -94,7 +96,14 @@ class Draft:
         self.rng = Random(f"{catalog.name}-{catalog.seed}-{index}")
         self.vendors = {s.name: v for s, v in _vendors(catalog).items()}
         first = catalog.first_po + index * 10
-        self.po_numbers = [f"PO-{n}" for n in self.rng.sample(range(first, first + 10), 10)]
+        numbers = self.rng.sample(range(first, first + 10), 10)
+        self.po_numbers = [f"PO-{n}" for n in numbers]
+        self.today = TODAY
+        if catalog.varied:
+            looks = Random(f"{catalog.name}-{catalog.seed}-{index}-looks")
+            pattern = looks.choice(ORDER_NUMBERS)
+            self.po_numbers = [pattern.format(n=n) for n in numbers]
+            self.today = TODAY - timedelta(days=looks.randint(0, 1400))
         self.orders: list[PurchaseOrder] = []
         self.line_numbers: dict[str, dict[Item, int]] = {}  # by order, then by item
         self.receipts: list[Receipt] = []
@@ -248,7 +257,7 @@ class Draft:
                         po_number=po_number,
                         po_line_no=self.line_numbers[po_number][line.item],
                         quantity=quantity,
-                        received_on=TODAY - timedelta(days=days_ago - 2 * i),
+                        received_on=self.today - timedelta(days=days_ago - 2 * i),
                     )
                 )
 
@@ -292,7 +301,7 @@ class Draft:
         return InvoiceFields(
             vendor_name=self.seller.prints_as,
             invoice_number=self.number,
-            invoice_date=TODAY - timedelta(days=self.rng.randint(1, 10)),
+            invoice_date=self.today - timedelta(days=self.rng.randint(1, 10)),
             po_number=po_number,
             bank_account=bank_account or self.account,
             currency=currency,
@@ -555,7 +564,7 @@ def changed_bank_account(draft: Draft) -> Plan:
         i = draft.rng.choice(spots)
         other = real[:i] + real[i + 1] + real[i] + real[i + 2 :]
     else:
-        other = _account(draft.rng)
+        other = _account(draft.rng, draft.catalog.varied)
     lines = draft.pick(90, 2100)
     po_number = draft.order(lines)
     draft.receive(po_number, lines)
@@ -956,7 +965,7 @@ def _extras(draft: Draft, plan: Plan) -> Extras:
     seller, style, lines = draft.seller, draft.catalog.style_of(draft.seller), draft.lines
     rng = Random(f"{draft.rng.random()}-extras")
     fixed = Random(f"{draft.catalog.name}-{seller.name}")  # the same on every invoice they send
-    dated = plan.fields.invoice_date or TODAY
+    dated = plan.fields.invoice_date or draft.today
     values = {
         "customer": str(fixed.randint(10_000, 99_999)),
         "tax_id": f"00-{fixed.randint(1_000_000, 9_999_999)}",
@@ -994,12 +1003,16 @@ def _extras(draft: Draft, plan: Plan) -> Extras:
         remit_to=f"PO Box {fixed.randint(100, 9999)}, {seller.address.split(', ', 1)[1]}",
         ship_to=SHIP_TO,
         codes=[line.code for line in lines] if codes else [],
-        ordered=ordered if style.ordered_column else [],
+        # 0.75 in this column would look like an amount of money that isn't in the answer.
+        ordered=ordered if style.ordered_column and all(q * 10 % 1 == 0 for q in ordered) else [],
         sections=sections,
     )
 
 
-def _account(rng: Random) -> str:
+def _account(rng: Random, varied: bool) -> str:
+    if varied:
+        digits = "".join(str(rng.randint(0, 9)) for _ in range(rng.randint(8, 12)))
+        return f"{digits[:4]}-{digits[4:]}" if rng.random() < 0.15 else digits
     return f"00{rng.randint(10_000_000, 99_999_999)}"
 
 
@@ -1010,7 +1023,7 @@ def _vendors(catalog: Catalog) -> dict[Seller, Vendor]:
         seller: Vendor(
             id=catalog.first_vendor_id + i,
             name=seller.name,
-            bank_account=_account(rng),
+            bank_account=_account(rng, catalog.varied),
             approved=seller.standing == "approved",
         )
         for i, seller in enumerate(catalog.sellers)
@@ -1027,7 +1040,7 @@ def _vendors_to_list(draft: Draft) -> list[Vendor]:
         Vendor(
             id=catalog.first_vendor_id + len(catalog.sellers) + i,
             name=name,
-            bank_account=_account(rng),
+            bank_account=_account(rng, catalog.varied),
             approved=True,
         )
         for i, name in enumerate(catalog.namesakes)
@@ -1035,5 +1048,5 @@ def _vendors_to_list(draft: Draft) -> list[Vendor]:
     word = draft.seller.name.split()[0]
     needed = [v for v in on_file if v.id in used or v.name.split()[0] == word]
     others = [v for v in on_file if v not in needed]
-    extra = draft.rng.sample(others, min(len(others), 15 - len(needed)))
+    extra = draft.rng.sample(others, min(len(others), max(0, 15 - len(needed))))
     return sorted(needed + extra, key=lambda vendor: vendor.id)

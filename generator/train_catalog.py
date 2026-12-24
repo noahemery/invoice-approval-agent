@@ -1,61 +1,232 @@
 """A training set of any size, for the fine-tuned reader.
 
-It uses the practice layouts and products with its own vendors. Nothing here
-comes from the held-out set, so a model trained on it can still be scored fairly.
+Hundreds of vendors, each with its own design from mixed_layouts.py. None of its vendors, products
+or designs appear in the sets used for scoring, so a model trained on it can be scored fairly.
 """
 
-from decimal import Decimal
 from random import Random
 
-from generator import practice_catalog, practice_layouts
-from generator.shapes import Catalog, Seller, Style, in_order
+from generator import practice_catalog
+from generator.made_up import Words, sellers, style, trades
+from generator.mixed_layouts import mix
+from generator.shapes import Catalog, in_order
 
-FIRST_WORDS = [
-    *("Alderwick", "Bexmoor", "Corvane", "Dapplecroft", "Elmsgate", "Fernhollow", "Gullwing"),
-    *("Hobnail", "Icklebury", "Jasperfield", "Knotwood", "Lanternby", "Marlowe", "Nightjar"),
-    *("Osierbank", "Plumbrook", "Quartzley", "Rookhaven", "Silverlea", "Tumblestone"),
-    *("Underhill", "Vantry", "Wickerby", "Yarrowdale"),
-]
-LAST_WORDS = {
-    "hardware": ["Hardware", "Bolt Company", "Tool & Fastener", "Builders Supply"],
-    "office": ["Office Products", "Stationers", "Business Supply", "Paper Co."],
-    "cleaning": ["Janitorial", "Cleaning Products", "Facility Supply", "Hygiene Co."],
-    "safety": ["Safety Products", "Protective Gear", "Safety & Rescue", "Work Safety Co."],
-}
-NUMBERING = ["INV-{n}", "{n}", "INV{n}", "26-{n}", "{n}/26", "I.{n}", "NO-{n}", "{n}-A"]
-STREETS = ["Tannery Road", "Linden Avenue", "Weir Lane", "Railhead Drive", "Millrace Pike"]
-TOWNS = ["Marrow Creek, OH 45998", "Port Ansel, IN 47998", "Hollins Ferry, KY 42998"]
-LABELS = {
-    "customer": ["Customer no.", "Account", "Cust. ID", "Client"],
-    "sales_order": ["Our order", "Sales order #", "Job no.", "S.O. #", "Ticket"],
-    "slip": ["Packing slip", "Delivery #", "Shipment", "B/L no."],
-    "ordered": ["Order date"],
-    "shipped": ["Ship date", "Shipped"],
-    "due": ["Due date", "Pay by"],
-    "terms": ["Terms"],
-    "via": ["Ship via"],
-    "rep": ["Sales rep"],
-    "tax_id": ["Fed. tax ID"],
-}
-VENDORS = 64
+VENDORS = 600
+
+WORDS = Words(
+    starts=[
+        *("Alder", "Bex", "Corv", "Dapple", "Elms", "Fern", "Gull", "Hob", "Ickle", "Jasper"),
+        *("Knot", "Lantern", "Marl", "Night", "Osier", "Plum", "Quartz", "Rook", "Silver"),
+        *("Tumble", "Under", "Van", "Wicker", "Yarrow", "Ash", "Black", "Copper", "Drift"),
+        *("Ember", "Frost", "Granite", "Hollow", "Iron", "Juniper", "Kestrel", "Loch", "Moss"),
+        *("North", "Oak", "Pine", "Raven", "Stone", "Thistle", "Upland", "West", "Zeph"),
+    ],
+    ends=[
+        *("wick", "moor", "vale", "croft", "gate", "holt", "wing", "nail", "bury", "field"),
+        *("wood", "by", "owe", "bank", "brook", "ley", "haven", "lea", "stead", "hill"),
+        *("ridge", "ford", "mere", "ton", "worth", "dale", "well", "shaw", "mont", "ham"),
+    ],
+    streets=[
+        *("Tannery Road", "Linden Avenue", "Weir Lane", "Railhead Drive", "Millrace Pike"),
+        *("Sawmill Court", "N. Harbor Street", "Industrial Parkway", "County Road 9", "5th Avenue"),
+        *("State Route 44", "Commerce Way", "Quarry Loop", "E. Depot Street", "Orchard Boulevard"),
+    ],
+    towns=[
+        *("Marrow Creek, OH 45998", "Port Ansel, IN 47998", "Hollins Ferry, KY 42998"),
+        *("Bristow Falls, TN 38999", "Cedar Notch, PA 19699", "Dunmere, WV 26999"),
+        *("Eastlake Junction, MI 49999", "Fallow Springs, MO 65999", "Grantley, IL 62999"),
+        *("Hartwell Bay, NC 28999", "Ingram Heights, VA 24699", "Jessup Mills, GA 31999"),
+    ],
+    trades={
+        "plumbing": (
+            ["Plumbing Supply", "Pipe & Valve", "Plumbing Wholesale"],
+            {
+                "metal": ["Ball valve", "Copper elbow", "Pipe clamp", "Hose bibb", "Coupling"],
+                "part": ["Toilet fill valve", "Sink trap", "Shower arm", "Water heater element"],
+                "liquid": ["Pipe sealant", "Drain opener"],
+            },
+            {"Copper pipe": "ft"},
+        ),
+        "paint": (
+            ["Paint & Coatings", "Paint Supply", "Decorating Supply"],
+            {
+                "liquid": ["Interior latex paint", "Wood stain", "Primer", "Epoxy floor coating"],
+                "roll": ["Masking tape", "Drop cloth plastic"],
+                "part": ["Paint roller cover", "Angled brush", "Putty knife", "Paint tray"],
+            },
+            {"Surface preparation": "hr"},
+        ),
+        "auto": (
+            ["Auto Parts", "Fleet Supply", "Truck Parts"],
+            {
+                "part": [
+                    *("Oil filter", "Brake pad set", "Wiper blade", "Spark plug", "Fan belt"),
+                    *("Wheel bearing", "Headlight bulb"),
+                ],
+                "metal": ["Trailer hitch pin", "Hose fitting", "Battery terminal"],
+                "liquid": ["Engine coolant", "Brake fluid"],
+            },
+            {"Diagnostic labor": "hr", "Fuel hose": "ft"},
+        ),
+        "lab": (
+            ["Scientific", "Laboratory Supply", "Instruments"],
+            {
+                "liquid": ["Glass beaker", "Wash bottle", "Sample jar", "Graduated cylinder"],
+                "wear": ["Exam glove", "Lab coat"],
+                "part": ["Pipette", "Test tube rack", "Digital thermometer", "Stir bar"],
+            },
+            {"Calibration service": "hr"},
+        ),
+        "packaging": (
+            ["Packaging", "Box & Carton", "Shipping Supply"],
+            {
+                "sheet": ["Corrugated carton", "Bubble mailer", "Poly bag", "Chipboard pad"],
+                "roll": ["Packing tape", "Stretch film", "Strapping", "Label roll"],
+                "part": ["Tape dispenser", "Pallet corner"],
+            },
+            {"Foam sheeting": "ft"},
+        ),
+        "furniture": (
+            ["Furniture", "Seating", "Workspace Interiors"],
+            {
+                "large": [
+                    *("Folding table", "Shelving unit", "Bookcase", "Privacy panel"),
+                    *("Standing desk", "Storage bench"),
+                ],
+                "part": ["Task chair", "Monitor arm", "Chair caster", "Drawer pedestal"],
+            },
+            {"Furniture assembly": "hr"},
+        ),
+        "flooring": (
+            ["Flooring", "Tile & Stone", "Floor Covering"],
+            {
+                "sheet": ["Porcelain tile", "Carpet tile", "Entrance mat", "Cork panel"],
+                "large": ["Stair nosing", "Baseboard", "Transition strip"],
+                "liquid": ["Floor adhesive", "Grout sealer"],
+            },
+            {"Sheet vinyl": "yd", "Floor installation": "hr"},
+        ),
+        "welding": (
+            ["Welding Supply", "Metals", "Steel & Alloy"],
+            {
+                "metal": ["Contact tip", "Spring clamp", "Gas nozzle", "Cable lug"],
+                "part": ["Welding helmet", "Grinding disc", "Magnetic square", "Electrode holder"],
+                "wear": ["Welding glove", "Welding jacket"],
+            },
+            {"Filler rod": "lb", "Welding cable": "ft"},
+        ),
+        "hvac": (
+            ["Heating & Cooling", "HVAC Supply", "Air Systems"],
+            {
+                "sheet": ["Pleated air filter", "Register grille", "Duct board"],
+                "part": ["Thermostat", "Condensate pump", "Blower belt", "Capacitor", "Damper"],
+                "roll": ["Foil tape"],
+            },
+            {"Service call labor": "hr", "Duct insulation": "ft"},
+        ),
+        "signs": (
+            ["Signs & Graphics", "Sign Company", "Display Works"],
+            {
+                "sheet": [
+                    *("Aluminum sign", "Vinyl banner", "Floor decal", "Parking sign"),
+                    *("Window graphic", "Magnet sheet"),
+                ],
+                "metal": ["Sign standoff", "Flag bracket"],
+                "large": ["Sidewalk sign", "Sign post"],
+            },
+            {"Sign design": "hr"},
+        ),
+        "uniforms": (
+            ["Uniforms", "Workwear", "Apparel Supply"],
+            {
+                "wear": [
+                    *("Work shirt", "Cargo trouser", "Polo shirt", "Fleece jacket", "Coverall"),
+                    *("Rain poncho", "Knit cap", "Boot sock"),
+                ],
+                "part": ["Embroidered patch", "Garment rack"],
+            },
+            {"Alterations": "hr"},
+        ),
+        "lumber": (
+            ["Lumber", "Millwork", "Timber & Panel"],
+            {
+                "large": ["Pine board", "Door casing", "Cedar fence picket", "Handrail"],
+                "sheet": ["Plywood panel", "Lattice panel", "Particle board"],
+                "metal": ["Joist hanger", "Lag screw"],
+                "liquid": ["Wood glue"],
+            },
+            {"Hardwood moulding": "ft"},
+        ),
+        "controls": (
+            ["Controls", "Automation", "Sensor Company"],
+            {
+                "part": [
+                    *("Proximity sensor", "Limit switch", "Panel meter", "Relay module"),
+                    *("Push button", "Solenoid coil", "Pressure switch"),
+                ],
+                "metal": ["Air fitting", "Cable gland", "Mounting bracket"],
+            },
+            {"Controls programming": "hr", "Pneumatic tubing": "ft"},
+        ),
+    },
+    labels={
+        "number": [
+            *("Invoice no.", "Invoice #", "Inv. number", "Invoice", "Bill no.", "Document no."),
+            *("Invoice number", "Inv #", "Invoice ID", "Our invoice", "Inv. no.", "Billing no."),
+        ],
+        "order": [
+            *("PO number", "Purchase order", "Your PO", "PO #", "Customer PO", "P.O."),
+            *(
+                "Buyer order",
+                "Your order no.",
+                "P.O. number",
+                "Cust. PO no.",
+                "PO ref.",
+                "Order (PO)",
+            ),
+        ],
+        "item": [
+            *("Description", "Item", "Product", "Details", "Material", "Goods", "Particulars"),
+            *("Item description", "Product name", "Description of goods", "What you bought"),
+        ],
+        "total": [
+            *("Total due", "TOTAL", "Invoice total", "Total", "Balance due", "Pay this amount"),
+            *(
+                "Amount due",
+                "Grand total",
+                "Total payable",
+                "Please pay",
+                "Total amount",
+                "Net due",
+            ),
+        ],
+        "note": [
+            "Payment due within 30 days. Thank you for your business.",
+            "Questions? Call 555-0100. Please quote the invoice number when paying.",
+            "Net 30.",
+            "Late payments may be charged interest.",
+            "All sales subject to our standard terms.",
+            "We appreciate your order.",
+            "",
+        ],
+    },
+    references={
+        "customer": ["Customer no.", "Customer acct.", "Cust. ID", "Client", "Customer code"],
+        "sales_order": ["Our order", "Sales order #", "Job no.", "S.O. #", "Ticket", "Work order"],
+        "slip": ["Packing slip", "Delivery #", "Shipment", "B/L no.", "Tracking", "Pick ticket"],
+        "ordered": ["Order date", "Ordered on", "Date ordered"],
+        "shipped": ["Ship date", "Shipped", "Date shipped", "Delivered"],
+        "due": ["Due date", "Pay by", "Due", "Payment due"],
+        "terms": ["Terms", "Payment terms", "Terms of sale"],
+        "via": ["Ship via", "Carrier", "Shipped by"],
+        "rep": ["Sales rep", "Salesperson", "Contact"],
+        "tax_id": ["Fed. tax ID", "EIN", "Tax ID"],
+    },
+)
 
 
 def catalog(count: int, seed: int) -> Catalog:
     rng = Random(f"train-{seed}")
-    pairs = [(a, t, b) for a in FIRST_WORDS for t, words in LAST_WORDS.items() for b in words]
-    sellers = [
-        Seller(
-            name=f"{first} {last}",
-            prints_as=f"{first} {last}",
-            trade=trade,
-            layout=practice_layouts.LAYOUTS[i % len(practice_layouts.LAYOUTS)],
-            numbering=rng.choice(NUMBERING),
-            address=f"{rng.randint(1, 999)} {rng.choice(STREETS)}, {rng.choice(TOWNS)}",
-            tax_rate=Decimal(rng.choice(["0", "0.0400", "0.0575", "0.0600", "0.0700"])),
-            standing="unknown" if i < 2 else "not_approved" if i < 4 else "approved",
-        )
-        for i, (first, trade, last) in enumerate(rng.sample(pairs, VENDORS))
-    ]
     rounds = count // len(practice_catalog.CATALOG.scenarios) + 1
     scenarios = [
         name for r in range(rounds) for name in in_order(practice_catalog.COUNTS, seed * 10_000 + r)
@@ -66,47 +237,10 @@ def catalog(count: int, seed: int) -> Catalog:
         seed=seed,
         first_vendor_id=1001,
         first_po=100_000,
-        trades=practice_catalog.TRADES,
-        sellers=sellers,
+        trades=trades(WORDS),
+        sellers=sellers(WORDS, [mix(rng) for _ in range(VENDORS)], rng),
         namesakes=[],
-        styles=[_style(rng) for _ in range(VENDORS)],
+        styles=[style(WORDS, rng) for _ in range(VENDORS)],
         scenarios=scenarios[:count],
-    )
-
-
-def _style(rng: Random) -> Style:
-    font, bold = rng.choice([("Helvetica", "Helvetica-Bold"), ("Times-Roman", "Times-Bold")])
-    return Style(
-        font=font,
-        bold=bold,
-        accent=rng.choice(["#1f4e79", "#7a1f3d", "#2f6b3a", "#444444", "#8a4b08", "#255e7e"]),
-        date_format=rng.choice(
-            ["%b %d, %Y", "%d %B %Y", "%Y-%m-%d", "%B %d, %Y", "%d-%b-%y", "%b. %d, %Y"]
-        ),
-        number_label=rng.choice(
-            ["Invoice no.", "Invoice #", "Inv. number", "Invoice", "Bill no.", "Document no."]
-        ),
-        order_label=rng.choice(
-            ["PO number", "Purchase order", "Your PO", "PO #", "Customer PO", "P.O.", "Buyer order"]
-        ),
-        item_label=rng.choice(["Description", "Item", "Product", "Details", "Material", "Goods"]),
-        total_label=rng.choice(
-            ["Total due", "TOTAL", "Invoice total", "Total", "Balance due", "Pay this amount"]
-        ),
-        note=rng.choice(
-            [
-                "Payment due within 30 days. Thank you for your business.",
-                "Questions? Call 555-0100. Please quote the invoice number when paying.",
-                "Net 30.",
-                "Late payments may be charged interest.",
-            ]
-        ),
-        references=tuple(
-            (kind, rng.choice(LABELS[kind]))
-            for kind in rng.sample(sorted(LABELS), rng.randint(2, 5))
-        ),
-        terms=rng.choice(["Net 30", "Net 15", "2% 10, net 30", "Due on receipt"]),
-        item_codes=rng.random() < 0.6,
-        ordered_column=rng.random() < 0.3,
-        conditions=rng.random() < 0.1,
+        varied=True,
     )

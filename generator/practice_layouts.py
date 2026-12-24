@@ -1,6 +1,5 @@
 """Four invoice designs for the practice and training sets. None appears in the held-out set."""
 
-from collections.abc import Callable
 from textwrap import wrap
 from typing import Any
 
@@ -14,6 +13,7 @@ from generator.drawing import (
     charges,
     day,
     money,
+    next_page,
     page_number,
     price,
     quantity,
@@ -27,22 +27,6 @@ from generator.shapes import Layout, Sheet
 WIDTH, HEIGHT = letter
 FLOOR = 112.0  # tables stop here, above the small print
 FORM_FLOOR = 250.0  # a vendor's own form has a fixed space for lines, then a second page
-
-
-def _next_page(canvas: Canvas, sheet: Sheet, finish: Callable[[], None]) -> Callable[[], float]:
-    """Finish this page and start another one with a short heading."""
-
-    def turn() -> float:
-        finish()
-        canvas.showPage()
-        canvas.setPageSize(letter)
-        fields, style = sheet.fields, sheet.style
-        write(canvas, 54, 740, fields.vendor_name, style.bold, 10)
-        heading = f"{style.number_label} {fields.invoice_number}, continued"
-        write(canvas, 558, 740, heading, style.font, 9, GREY, "right")
-        return 720
-
-    return turn
 
 
 def classic(canvas: Canvas, sheet: Sheet) -> None:
@@ -100,7 +84,7 @@ def classic(canvas: Canvas, sheet: Sheet) -> None:
     def finish() -> None:
         page_number(canvas, sheet, 558, 40, style.font)
 
-    turn = _next_page(canvas, sheet, finish)
+    turn = next_page(canvas, sheet, finish)
     floor = FORM_FLOOR if extras.references else FLOOR
     y = table(canvas, 54, top, rows, widths, look, style.font, 9, len(codes), floor, turn) - 20
     if y < FLOOR + 14 * 4:
@@ -129,7 +113,7 @@ def typewriter(canvas: Canvas, sheet: Sheet) -> None:
     def finish() -> None:
         page_number(canvas, sheet, 555, 40, "Courier")
 
-    turn = _next_page(canvas, sheet, finish)
+    turn = next_page(canvas, sheet, finish)
 
     def row(text: str = "", bold: bool = False) -> None:
         nonlocal y
@@ -334,7 +318,7 @@ def compact(canvas: Canvas, sheet: Sheet) -> None:
     def finish() -> None:
         page_number(canvas, sheet, 564, 40, style.font)
 
-    turn = _next_page(canvas, sheet, finish)
+    turn = next_page(canvas, sheet, finish)
     widths = [22.0, *[58.0] * len(codes), 236.0 - 58 * len(codes), 44.0, 44.0, 90.0, 80.0]
     top, floor = 720.0 - height, FORM_FLOOR if extras.references else 100.0
     y = table(canvas, 48, top, rows, widths, look, style.font, 9, text_column, floor, turn)
