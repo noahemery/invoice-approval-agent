@@ -5,6 +5,7 @@ new pages, or only at those. Never train on it, and don't shape training after i
 is needed.
 """
 
+from dataclasses import replace
 from random import Random
 
 from generator import dev2_layouts, practice_catalog
@@ -130,6 +131,13 @@ WORDS = Words(
 rng = Random(SEED)
 designs = [dev2_layouts.LAYOUTS[i % len(dev2_layouts.LAYOUTS)] for i in range(VENDORS)]
 rng.shuffle(designs)
+sold_by = sellers(WORDS, designs, rng)
+# Every vendor whose design has room for the ordered and still-to-come columns prints them.
+looks = [style(WORDS, rng) for _ in range(VENDORS)]
+looks = [
+    replace(look, ordered_column=look.ordered_column or seller.layout is dev2_layouts.order_status)
+    for look, seller in zip(looks, sold_by, strict=True)
+]
 
 CATALOG = Catalog(
     name="dev2",
@@ -138,9 +146,9 @@ CATALOG = Catalog(
     first_vendor_id=40_001,
     first_po=64_000,
     trades=trades(WORDS),
-    sellers=sellers(WORDS, designs, rng),
+    sellers=sold_by,
     namesakes=[],
-    styles=[style(WORDS, rng) for _ in range(VENDORS)],
+    styles=looks,
     # Twice the practice mix, which has every scenario and pays half.
     scenarios=in_order({name: 2 * n for name, n in practice_catalog.COUNTS.items()}, SEED),
     varied=True,
