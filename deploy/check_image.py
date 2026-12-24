@@ -81,7 +81,7 @@ def main(image: str, emulator: str) -> None:
         wait_until_up()
         page = request("GET", "/")
         assert page["statusCode"] == 200, page
-        assert "Invoice approval agent" in page["body"], page
+        assert "Invoice Approval Agent" in page["body"], page
         first = request("POST", "/invoices", b"%PDF-1.7 check", "application/pdf")
         assert first["statusCode"] == 200, first
         assert json.loads(first["body"])["outcome"] == "escalate", first
