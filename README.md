@@ -1,7 +1,7 @@
 <a href="https://ubyzut2sh2c3kslsv3ww6uzkx40pycol.lambda-url.us-east-2.on.aws">
 <picture>
 <source media="(max-width: 600px)" srcset="docs/images/hero-phone.webp">
-<img src="docs/images/hero.webp" width="100%" alt="Invoice Approval Agent by Noah Emery. Checks every invoice against its order before paying it. AI models read the invoice and find its order. Plain code decides if it gets paid. 55 of 60 right decisions on made-up invoices it had never seen, 0 of the 30 bad ones paid, and 0 of 20 invoices written to trick the AI paid. The picture shows a sample invoice stamped On hold. Links to the live demo.">
+<img src="docs/images/hero.webp" width="100%" alt="Invoice Approval Agent by Noah Emery. Checks every invoice against its order before paying it. AI models read the invoice and find its order. Plain code decides if it gets paid. 55 of 60 right decisions on made-up invoices it had never seen, 0 of the 30 bad ones paid, and 0 of 20 invoices written to trick the AI paid. The picture shows a sample invoice stamped On hold, because its bank account isn't the one on file. Links to the live demo.">
 </picture>
 </a>
 
