@@ -484,7 +484,7 @@ def test_rules_only_escalates_when_the_invoice_could_not_be_read() -> None:
 
 @pytest.fixture
 def open_gate(monkeypatch: pytest.MonkeyPatch) -> None:
-    """A gate that pays everything, standing in for the rules Noah writes."""
+    """A gate that pays everything, standing in for the real rules."""
     monkeypatch.setattr("invoice_agent.gate.decide", lambda *_: Decision.from_reasons([]))
 
 
