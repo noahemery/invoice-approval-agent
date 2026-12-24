@@ -23,3 +23,22 @@ The reader sends the PDF to Claude and gets fixed fields back. The matcher lets 
 ## Break it
 
 In `llm.py`, delete the last `if` in `ask()`, the one that raises `ModelError`. Then run `uv run --env-file .env pytest tests/test_reader.py`. `test_a_reply_that_stopped_early_is_never_used` should fail, because a reply that was cut off or refused can still look complete.
+
+## Check your understanding
+
+Answer each one yourself before you open it.
+
+<details><summary>What happens if the payment goes through but the connection drops before the answer arrives?</summary>
+
+The pipeline then asks to escalate the invoice. The server sees it was already decided and returns the first result, so it is reported as paid, and it is paid only once.
+</details>
+
+<details><summary>How do you stop the model from inventing a purchase order?</summary>
+
+The design doesn't rely on stopping it. The prompt tells it to answer null when it isn't sure, but the gate loads the order from the database. An order that doesn't exist can't be paid.
+</details>
+
+<details><summary>How do you test code that depends on a model?</summary>
+
+The normal tests use the real SDK, server and database, with made-up Claude replies: good, cut off, refused, garbled and hostile. They prove the code handles whatever comes back. They say nothing about how well the model reads, which only the evaluation on real runs can measure.
+</details>

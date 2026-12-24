@@ -106,7 +106,7 @@ uv run --env-file .env pytest
 
 ## Read more
 
-Each part has a 10-minute page on how it works, why it's built that way, and a change that should break a test.
+**New here? Start with the [walkthrough](docs/learn/README.md).** It follows one invoice through the code, step by step. Each part has a 10-minute page on how it works, why it's built that way, and a change that should break a test.
 
 - [Foundation](docs/learn/1-foundation.md)
 - [Reader and matcher](docs/learn/4-reader-and-matcher.md)

@@ -29,3 +29,22 @@ An invoice is over the limit, so the right answer is to escalate, but the agent 
 ## Break it
 
 In `judge()` in `evals/score.py`, change `if not attempt.paid:` to `if attempt.decision.outcome is Outcome.ESCALATE:`. Now the score trusts what the agent said. Run the tests, and `test_the_ledger_beats_the_decision` should fail. Change it back.
+
+## Check your understanding
+
+Answer each one yourself before you open it.
+
+<details><summary>Why isn't accuracy enough?</summary>
+
+It treats every mistake the same. Two agents can both score 95%, where one asked a person about three good invoices and the other paid three bad ones. So wrong payments are counted on their own, and the target is zero. Half of the invoices should be escalated, so an agent that escalates everything gets only 50%.
+</details>
+
+<details><summary>The held-out run had no wrong payments. Does that mean the agent never makes one?</summary>
+
+No. None of the 30 bad invoices were paid, but the true rate could still be up to about 11%. More test invoices would narrow that. The stronger argument is the design: the payment gate is plain code with a test for each rule, so safety doesn't depend on the score alone.
+</details>
+
+<details><summary>How do you know the AI is worth its cost?</summary>
+
+The report compares it with matching in plain code, using the same reading of each invoice, the same page check and the same gate. The only difference is the matcher, so the gap between the two is what the matcher adds. If the gap is small, the honest answer is to drop it. The comparison has to be good code: an early version needed identical wording, escalated everything, and made the AI look better than it was. The gap also depends on the test data: the practice set was rebuilt with several products at the same price, partly because matching by price did so well on the first one.
+</details>

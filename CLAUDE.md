@@ -41,3 +41,6 @@ Name it `<number>-<name>.md` and keep it short enough to read in 10 minutes:
 3. **Why it's built this way:** the main choice and the option it beat.
 4. **Break it:** one small change to make, and the test that should fail.
 5. **What it doesn't catch,** where there is a known gap.
+6. **Check your understanding:** two or three questions, with answers folded under `<details>`.
+
+Write for anyone learning from the project. `docs/learn/README.md` is the walkthrough that links the pages in order.

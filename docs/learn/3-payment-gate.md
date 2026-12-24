@@ -60,3 +60,19 @@ In `check_policy()`, change `> policy.payment_limit` to `>= policy.payment_limit
 - **An odd invoice date.** No rule checks it.
 
 The damage is limited. Money can only go to an approved vendor's account on file, for quantities that were ordered and arrived, up to the payment limit.
+
+## Check your understanding
+
+Answer each one yourself before you open it.
+
+<details><summary>What happens if the matcher is tricked by text in the invoice?</summary>
+
+It can't approve anything, and most tricks fail. The gate checks price, quantity, vendor and bank account against the company's own records, and the total against the limit. `test_concern_free_matcher_cannot_talk_the_gate_into_paying` shows one attempt.
+
+One mistake can still get paid: a wrong line match at the same price. See "What it doesn't catch" above.
+</details>
+
+<details><summary>How do you know the tests would catch a wrong rule?</summary>
+
+Most tests break one rule and expect exactly that reason, so a missing or extra reason fails. Tests at the edges, such as exactly at the limit and one cent over, catch a "more than" written as "at least". You can also break a rule on purpose and see which test fails, as in the exercise above.
+</details>

@@ -20,3 +20,22 @@ It sets up the database, the data shapes every part shares, and the list of who 
 ## Break it
 
 In `schema.sql`, find the `one_payment_per_invoice` index and change `invoice_key(invoice_number)` to `invoice_number`. Start a fresh database with `docker compose down -v && docker compose up -d db`, then run the tests. `test_the_same_invoice_cannot_be_paid_twice` should fail for every spelling except the exact copy. Change it back and reset the database again.
+
+## Check your understanding
+
+Answer each one yourself before you open it.
+
+<details><summary>What should happen when a rule is missing or something breaks?</summary>
+
+The safe default is to do nothing with money, so a person looks at the invoice. That is called failing closed.
+</details>
+
+<details><summary>How do you know the audit log wasn't changed?</summary>
+
+The app's database account can only add rows, and a trigger blocks edits, deletes and truncation. Tests prove both. The remaining gap is a database owner who removes the trigger, which needs an outside copy to catch.
+</details>
+
+<details><summary>Why use typed shapes instead of passing dictionaries around?</summary>
+
+Model output is unpredictable. The shapes reject missing fields, extra fields and impossible values right where they enter, so later code can trust what it gets.
+</details>

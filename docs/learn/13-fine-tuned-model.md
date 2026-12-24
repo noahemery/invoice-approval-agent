@@ -31,3 +31,22 @@ Training taught the model a real skill, because it also improved on invoices unl
 ## Break it
 
 In `split_by_vendor()` in `finetune/train.py`, change the `train = ...` line to `train = cases`. The model now trains on the vendors it is checked against. Run `uv run pytest tests/test_training.py` inside `finetune/`. `test_the_check_uses_vendors_the_model_never_saw` should fail.
+
+## Check your understanding
+
+Answer each one yourself before you open it.
+
+<details><summary>What does LoRA actually change?</summary>
+
+For each chosen weight matrix, it learns two thin matrices whose product is added to the original. With rank 16, a 2,048 by 2,048 matrix gets about 65,000 trainable numbers instead of 4.2 million. In this model that's 16.8 million trainable numbers next to 1.88 billion frozen ones, about 0.9%, so the trained part is a 63 MB file. After training, the product can be merged into the original weights, so reading is no slower.
+</details>
+
+<details><summary>The model got 98% in practice and 70% on the held-out set. What happened, and what should change?</summary>
+
+The practice invoices share their layouts with the training set, so 98% mostly measures familiar pages. The held-out 70% is the honest number. The likely reason is that four layouts are too few. So the next round trains on many more, and checks progress on a separate set with unseen layouts. It also gets a new final test set, because choosing changes based on the old one would make its score too kind. Training longer on the same four layouts probably wouldn't help.
+</details>
+
+<details><summary>How would you know the model learned to read instead of memorizing?</summary>
+
+Test it on vendors and layouts it never saw, and compare it with the untrained model on the same set. A large gap between training loss and the loss on held-back vendors is the warning sign during training.
+</details>

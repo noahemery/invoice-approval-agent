@@ -26,3 +26,17 @@ In `_matches()`, replace the final `return all(...)` with `return True`. Run `uv
 ## What it doesn't catch
 
 A font can draw one letter while the file says another. The check also can't see a wrong match, because it only compares the reader's answer with the page.
+
+## Check your understanding
+
+Answer each one yourself before you open it.
+
+<details><summary>Why not ask a second model to check the first?</summary>
+
+The same text could fool both. Plain code can't be talked into anything, and it is free and gives the same answer every time.
+</details>
+
+<details><summary>Why refuse very large pages?</summary>
+
+A tiny file can declare an enormous page, and drawing it would use over a gigabyte of memory. Anything that takes files from strangers needs a size check before the expensive step.
+</details>

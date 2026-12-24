@@ -80,3 +80,22 @@ Open the page it names. Pick your own answer first, then compare. If an answer i
 ## Break it
 
 In `generator/practice_catalog.py`, change the vendor name `Harrowpine Hardware LLC` to `Voltmere Electric Wholesale`, which is a held-out vendor. Run `uv run pytest tests/test_generator.py`. `test_no_two_sets_share_a_vendor_design_or_product` should fail. So does the test that compares the saved files with the generator. Change it back.
+
+## Check your understanding
+
+Answer each one yourself before you open it.
+
+<details><summary>How do you know the test answers are right?</summary>
+
+Each invoice starts out correct and gets one known fault, so the answer is decided before any rule runs. A separate check of the arithmetic agreed with every answer. A check by hand of the 60 held-out ones is still to do.
+</details>
+
+<details><summary>Isn't made-up data too easy?</summary>
+
+The first version was. Simple code that paired lines by price got 49 of the 50 practice invoices right, so the set couldn't show what the AI adds. It was then compared with real invoices and rebuilt: similar products at one price, extra reference numbers and dates, longer orders and one-box mistakes. A score on it still doesn't promise the same score on real invoices. Hand-made invoices would test what the generator didn't think of.
+</details>
+
+<details><summary>What stops the agent from being tuned to the held-out set?</summary>
+
+It shares no vendor, product or layout with the practice set, and the project rules say not to open it while working on the reader, matcher or prompts. That is a rule, not a lock. If the prompts were changed after reading held-out mistakes, a new held-out set would be needed.
+</details>
