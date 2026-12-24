@@ -310,7 +310,8 @@ def total_beside_items(canvas: Canvas, sheet: Sheet) -> None:
     flow.text(44, flow.y - 22, extras.contact, size=7.5)
     y = flow.y
     for label, value in [*flow.main_facts("Date"), *extras.references]:
-        flow.text(568, y, f"{value}  :{label}", size=8.5, align="right")
+        flow.text(455, y, label, size=8.5, color=GREY, align="right")
+        flow.text(568, y, value, size=flow.fitting(value, 108, 8.5), align="right")
         y -= 12
     left = flow.wrapped(44, flow.y - 40, f"Customer: {', '.join(BUYER)}", 230, size=8.5)
     if extras.ship_to:
