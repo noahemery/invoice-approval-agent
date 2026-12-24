@@ -34,16 +34,18 @@ Round 2 tested that reason. It trained on 600 layouts, and on 100 invoices with 
 
 In `split_by_vendor()` in `finetune/train.py`, change the `train = ...` line to `train = cases`. The model now trains on the vendors it is checked against. Run `uv run pytest tests/test_training.py` inside `finetune/`. `test_the_check_uses_vendors_the_model_never_saw` should fail.
 
-## Interview questions
+## Check your understanding
+
+Answer each one yourself before you open it.
 
 <details><summary>What does LoRA actually change?</summary>
 
 For each chosen weight matrix, it learns two thin matrices whose product is added to the original. With rank 16, a 2,048 by 2,048 matrix gets about 65,000 trainable numbers instead of 4.2 million. In this model that's 16.8 million trainable numbers next to 1.88 billion frozen ones, about 0.9%, so the trained part is a 63 MB file. After training, the product can be merged into the original weights, so reading is no slower.
 </details>
 
-<details><summary>Your model got 98% in practice and 70% on the held-out set. What happened, and what would you do?</summary>
+<details><summary>The model got 98% in practice and 70% on the held-out set. What happened, and what should change?</summary>
 
-The practice invoices share their layouts with the training set, so 98% mostly measures familiar pages. The held-out 70% is the honest number. Four layouts were too few. I trained again on 600 and checked on a separate set with unseen layouts, where it rose from 44% to 69%. Then I read the misses to see what training still lacked. The final score needs a new test set, because choosing changes based on the old one would make its score too kind. Training longer on the same four layouts probably wouldn't help.
+The practice invoices share their layouts with the training set, so 98% mostly measures familiar pages. The held-out 70% is the honest number. Four layouts were too few. Round 2 trained on 600 and was checked on a separate set with unseen layouts, where the score rose from 44% to 69%. Reading its misses then showed what training still lacked. The final score needs a new test set, because choosing changes based on the old one would make its score too kind. Training longer on the same four layouts probably wouldn't help.
 </details>
 
 <details><summary>How would you know the model learned to read instead of memorizing?</summary>

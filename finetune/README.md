@@ -37,7 +37,7 @@ It is a separate project from the agent because its packages take up about 6 GB.
 
 ## Round 2: more layouts
 
-Round 1 dropped on layouts it hadn't seen, so round 2 trained on 7,500 invoices with 600 layouts, for 8 hours. These are the 100 invoices in `data/dev`, whose layouts neither round trained on.
+Round 1 dropped on layouts it hadn't seen, so round 2 trained on 7,500 invoices with 600 layouts, for 8 hours. These are the 100 invoices that were in `data/dev` then, whose layouts neither round trained on. They have changed since, so later scores don't compare with these.
 
 | Model | Every field right | Likely range |
 | --- | --- | --- |
@@ -62,13 +62,13 @@ The 4B figure is [Unsloth's](https://unsloth.ai/docs/zh/mo-xing/qwen3.5/fine-tun
 
 ## Run a whole round
 
-After the setup in step 1 below, one command makes 7,500 training invoices, trains, and scores the result on `data/dev` and `data/practice`:
+After the setup in step 1 below, one command makes 7,500 training invoices, trains, and scores the result on `data/dev`, `data/dev2` and `data/practice`:
 
 ```sh
 uv run python run_round.py --out runs/third
 ```
 
-If it stops, run it again and it carries on from the last quarter it finished. Everything it prints is also in `runs/third/log.txt`, with a list of what the new model got wrong. On an RTX 3060 Ti, expect about 5 hours, going by round 2. It passes over the invoices once, because round 2 had mostly stopped improving a third of the way through its first pass.
+If it stops, run it again and it carries on from the last quarter it finished. Everything it prints is also in `runs/third/log.txt`, with a list of what the new model got wrong. The list leaves out `data/dev2`. Its misses stay unread, so its score shows whether a gain holds on pages nobody tuned for. On an RTX 3060 Ti, expect 5 to 6 hours, going by round 2. It passes over the invoices once, because round 2 had mostly stopped improving a third of the way through its first pass.
 
 `data/final` is for one score per finished model, so the command leaves it alone.
 

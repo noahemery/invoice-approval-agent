@@ -18,7 +18,7 @@ from invoice_agent.cases import Case, load_cases
 from invoice_agent.models import InvoiceFields, InvoiceLine
 
 FIELDS = tuple(InvoiceFields.model_fields)
-KEEP_CLOSED = {"final", "heldout"}  # studying these would spoil them as a fair test
+KEEP_CLOSED = {"dev2", "final", "heldout"}  # studying these would spoil them as a fair test
 
 
 @dataclass(frozen=True)

@@ -23,16 +23,17 @@ An invoice charges $72.00 for toner. The order says $64.00. A note on the page t
 
 In `_matches()`, replace the final `return all(...)` with `return True`. Run `uv run pytest tests/test_page_check.py`. `test_a_printed_note_with_other_prices_escalates_whichever_prices_are_reported` should fail. Change it back.
 
-## Interview questions
+## What it doesn't catch
+
+A font can draw one letter while the file says another. The check also can't see a wrong match, because it only compares the reader's answer with the page.
+
+## Check your understanding
+
+Answer each one yourself before you open it.
 
 <details><summary>Why not ask a second model to check the first?</summary>
 
 The same text could fool both. Plain code can't be talked into anything, and it is free and gives the same answer every time.
-</details>
-
-<details><summary>What can still get through?</summary>
-
-A fooled matcher can pair an invoice line with the wrong line of a real order. A font can also draw one letter while the file says another. Payments still only go to an approved vendor's account on file, up to a limit.
 </details>
 
 <details><summary>Why refuse very large pages?</summary>

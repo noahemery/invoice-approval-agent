@@ -178,7 +178,7 @@ def table(
     cell = ParagraphStyle("cell", fontName=font, fontSize=size, leading=size * 1.25)
     body = [
         [
-            Paragraph(escape(v), cell) if v and i == wrap_column and r else v
+            Paragraph(escape(v).replace("\n", "<br/>"), cell) if v and i == wrap_column and r else v
             for i, v in enumerate(row)
         ]
         for r, row in enumerate(rows)

@@ -4,12 +4,13 @@ Hundreds of vendors, each with its own design from mixed_layouts.py. None of its
 or designs appear in the sets used for scoring, so a model trained on it can be scored fairly.
 """
 
+from dataclasses import replace
 from random import Random
 
 from generator import practice_catalog
 from generator.made_up import Words, sellers, style, trades
 from generator.mixed_layouts import mix
-from generator.shapes import Catalog, in_order
+from generator.shapes import Catalog, Style, in_order
 
 VENDORS = 600
 
@@ -22,7 +23,7 @@ WORDS = Words(
         *("North", "Oak", "Pine", "Raven", "Stone", "Thistle", "Upland", "West", "Zeph"),
     ],
     ends=[
-        *("wick", "moor", "vale", "croft", "gate", "holt", "wing", "nail", "bury", "field"),
+        *("wick", "moor", "vale", "croft", "garth", "holt", "wing", "nail", "bury", "field"),
         *("wood", "by", "owe", "bank", "brook", "ley", "haven", "lea", "stead", "hill"),
         *("ridge", "ford", "mere", "ton", "worth", "dale", "well", "shaw", "mont", "ham"),
     ],
@@ -224,13 +225,30 @@ WORDS = Words(
     },
 )
 
+# Order number labels that say neither "PO" nor "purchase". A quarter of the vendors use one.
+OTHER_ORDER_LABELS = [
+    *("Your order", "Customer order", "Your order #", "Client order no.", "Order you placed"),
+    *("Per your order", "Order from you", "Ordered under", "Buyer's reference", "Cust. order"),
+    *("Your reference", "Customer reference", "Your order ref.", "Order no. (yours)"),
+    *("Order ref.", "Order on file", "Billed to order", "Buyer's order", "Order number"),
+]
+
+# The practice mix, with more part deliveries. Most orders arrive whole, and then the ordered and
+# billed columns hold the same numbers, which can't teach a model to tell them apart.
+COUNTS = practice_catalog.COUNTS | {"partial_delivery": 16, "second_invoice": 6}
+
+
+def _style(rng: Random) -> Style:
+    look = style(WORDS, rng)
+    if rng.random() < 0.25:
+        look = replace(look, order_label=rng.choice(OTHER_ORDER_LABELS))
+    return replace(look, ordered_column=rng.random() < 0.45)
+
 
 def catalog(count: int, seed: int) -> Catalog:
     rng = Random(f"train-{seed}")
-    rounds = count // len(practice_catalog.CATALOG.scenarios) + 1
-    scenarios = [
-        name for r in range(rounds) for name in in_order(practice_catalog.COUNTS, seed * 10_000 + r)
-    ]
+    rounds = count // sum(COUNTS.values()) + 1
+    scenarios = [name for r in range(rounds) for name in in_order(COUNTS, seed * 10_000 + r)]
     return Catalog(
         name="train",
         id_prefix="t",
@@ -240,7 +258,7 @@ def catalog(count: int, seed: int) -> Catalog:
         trades=trades(WORDS),
         sellers=sellers(WORDS, [mix(rng) for _ in range(VENDORS)], rng),
         namesakes=[],
-        styles=[style(WORDS, rng) for _ in range(VENDORS)],
+        styles=[_style(rng) for _ in range(VENDORS)],
         scenarios=scenarios[:count],
         varied=True,
     )

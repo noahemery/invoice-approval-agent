@@ -21,7 +21,7 @@ from trl import SFTConfig, SFTTrainer
 from invoice_agent.cases import Case, load_cases
 
 BASE_MODEL = "Qwen/Qwen3.5-2B"  # the largest one that trains on an 8 GB card
-NEVER_TRAIN_ON = {"heldout", "practice", "attacks", "dev", "final"}
+NEVER_TRAIN_ON = {"heldout", "practice", "attacks", "dev", "dev2", "final"}
 RUN_FILE = "run.json"
 COMPANY_ENDINGS = {"and", "co", "company", "corp", "corporation", "inc", "llc", "ltd"}
 

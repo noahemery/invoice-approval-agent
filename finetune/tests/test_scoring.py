@@ -93,8 +93,8 @@ def test_the_misses_show_what_was_read_next_to_the_answer(
     assert '1/2" bolt' in listed
 
 
-@pytest.mark.parametrize("name", ["final", "heldout"])
-def test_the_final_sets_never_show_their_misses(tmp_path: Path, name: str) -> None:
+@pytest.mark.parametrize("name", ["dev2", "final", "heldout"])
+def test_the_fair_sets_never_show_their_misses(tmp_path: Path, name: str) -> None:
     folder = write_set(tmp_path / name, [make_case(1, "Birch & Co")])
     with pytest.raises(SystemExit, match="stay closed"):
         main(["--data", str(folder), "--misses", str(tmp_path / "x.jsonl")])

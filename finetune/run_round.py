@@ -1,4 +1,4 @@
-"""Run a whole training round with one command: make the invoices, train, then score on data/dev.
+"""Run a whole training round with one command: make the invoices, train, then score.
 
 uv run python run_round.py --out runs/third
 
@@ -16,6 +16,7 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+from compare import KEEP_CLOSED
 from readings import load_readings
 from train import BASE_MODEL, RUN_FILE
 
@@ -50,8 +51,9 @@ def run_round(args: argparse.Namespace) -> None:
     else:
         say(log, f"No trained model in {args.before}, so it isn't in the comparison")
     models.append((out.name, ["--adapter", str(out)]))
-    readings = [read(log, args, out, "dev", name, options) for name, options in models]
-    compare(log, "dev", readings)
+    for dataset in ("dev", "dev2"):
+        readings = [read(log, args, out, dataset, name, options) for name, options in models]
+        compare(log, dataset, readings)
     # A model trained on the varied set has seen none of the practice vendors or designs either.
     compare(log, "practice", [read(log, args, out, "practice", *models[-1])])
     say(log, f"All done. Everything above is also in {log}")
@@ -87,7 +89,8 @@ def usable_checkpoints(out: Path) -> bool:
 
 def compare(log: Path, dataset: str, readings: list[Path]) -> None:
     say(log, f"Results on data/{dataset}")
-    step(log, ["compare.py", "--data", str(DATA / dataset), "--misses", *map(str, readings)])
+    misses = [] if dataset in KEEP_CLOSED else ["--misses"]
+    step(log, ["compare.py", "--data", str(DATA / dataset), *misses, *map(str, readings)])
 
 
 def cpu(args: argparse.Namespace) -> list[str]:

@@ -192,7 +192,7 @@ def shop(owner: Conn) -> Shop:
 
 @pytest.fixture
 def gate_says_pay(monkeypatch: pytest.MonkeyPatch) -> list[GateFacts]:
-    """Noah's rules don't exist yet, so stand in a gate that approves. Returns what it saw."""
+    """Stand in a gate that approves everything. Returns what it saw."""
     seen: list[GateFacts] = []
 
     def approve(facts: GateFacts, policy: Policy) -> Decision:
