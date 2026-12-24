@@ -1,0 +1,121 @@
+"""Run a whole training round with one command: make the invoices, train, then score on data/dev.
+
+uv run python run_round.py --out runs/second
+
+If it stops, run the same command again. Finished steps are skipped, and training carries on from
+its last full epoch. It never touches data/final or data/heldout.
+"""
+
+import argparse
+import ctypes
+import os
+import subprocess
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from readings import load_readings
+from train import BASE_MODEL, RUN_FILE
+
+from invoice_agent.cases import load_cases
+
+HERE = Path(__file__).resolve().parent
+DATA = HERE.parent / "data"
+
+
+def run_round(args: argparse.Namespace) -> None:
+    out: Path = args.out.resolve()
+    out.mkdir(parents=True, exist_ok=True)
+    log = out / "log.txt"
+    keep_awake()
+
+    if not (out / RUN_FILE).exists():
+        # The generator writes the same invoices every time, so repeating this is safe.
+        numbers = ["--count", str(args.count), "--seed", str(args.seed)]
+        step(log, ["-m", "generator", "train", *numbers], HERE.parent)
+        train = ["train.py", "--data", str(DATA / "train"), "--out", str(out)]
+        train += ["--model", args.model, "--epochs", str(args.epochs)]
+        if any((out / "checkpoints").glob("checkpoint-*")):
+            train.append("--resume")
+        step(log, train + cpu(args))
+
+    models = [("untrained", ["--model", args.model])]
+    if (args.before / RUN_FILE).exists():
+        models.append((args.before.name, ["--adapter", str(args.before.resolve())]))
+    models.append((out.name, ["--adapter", str(out)]))
+    readings = [read(log, args, out, "dev", name, options) for name, options in models]
+    compare(log, "dev", readings)
+    # A model trained on the varied set has seen none of the practice vendors or designs either.
+    compare(log, "practice", [read(log, args, out, "practice", *models[-1])])
+    say(log, f"All done. Everything above is also in {log}")
+
+
+def read(
+    log: Path, args: argparse.Namespace, out: Path, dataset: str, name: str, options: list[str]
+) -> Path:
+    path = out / f"{dataset}-{name}.jsonl"
+    if not path.exists() or len(load_readings(path)) != len(load_cases(DATA / dataset)):
+        command = ["read_local.py", "--data", str(DATA / dataset), "--out", str(path), *options]
+        step(log, [*command, "--batch-size", "4", *cpu(args)])
+    return path
+
+
+def compare(log: Path, dataset: str, readings: list[Path]) -> None:
+    say(log, f"Results on data/{dataset}")
+    step(log, ["compare.py", "--data", str(DATA / dataset), *map(str, readings)])
+
+
+def cpu(args: argparse.Namespace) -> list[str]:
+    return ["--cpu"] if args.cpu else []
+
+
+def step(log: Path, command: list[str], folder: Path = HERE) -> None:
+    """Run one script, showing its output and saving it. A failure stops the round."""
+    say(log, f"Running {' '.join(command)}")
+    process = subprocess.Popen(
+        [sys.executable, *command],
+        cwd=folder,
+        env={**os.environ, "PYTHONUTF8": "1", "PYTHONUNBUFFERED": "1"},
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        encoding="utf-8",
+        errors="replace",
+    )
+    assert process.stdout is not None
+    with log.open("a", encoding="utf-8") as file:
+        for line in process.stdout:
+            print(line, end="", flush=True)
+            file.write(line)
+            file.flush()
+    if process.wait() != 0:
+        say(log, f"STOPPED: {command[0]} failed. The error is above.")
+        raise SystemExit(1)
+
+
+def say(log: Path, text: str) -> None:
+    line = f"[{datetime.now():%H:%M}] {text}"
+    print(line, flush=True)
+    with log.open("a", encoding="utf-8") as file:
+        file.write(line + "\n")
+
+
+def keep_awake() -> None:
+    """Stop Windows from going to sleep until this script ends. The screen can still turn off."""
+    if sys.platform == "win32":
+        ctypes.windll.kernel32.SetThreadExecutionState(0x80000001)
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description="Train and score one round.")
+    parser.add_argument("--out", type=Path, required=True, help="a new folder for this round")
+    parser.add_argument("--before", type=Path, default=Path("runs/first"), help="model to beat")
+    parser.add_argument("--model", default=BASE_MODEL)
+    parser.add_argument("--count", type=int, default=7500, help="training invoices to make")
+    parser.add_argument("--epochs", type=float, default=2)
+    parser.add_argument("--seed", type=int, default=2, help="which training invoices to make")
+    parser.add_argument("--cpu", action="store_true", help="run without a GPU, for tests")
+    return parser.parse_args(argv)
+
+
+if __name__ == "__main__":
+    run_round(parse_args())

@@ -21,7 +21,7 @@ from trl import SFTConfig, SFTTrainer
 from invoice_agent.cases import Case, load_cases
 
 BASE_MODEL = "Qwen/Qwen3.5-2B"  # the largest one that trains on an 8 GB card
-NEVER_TRAIN_ON = {"heldout", "practice", "attacks"}
+NEVER_TRAIN_ON = {"heldout", "practice", "attacks", "dev", "final"}
 RUN_FILE = "run.json"
 COMPANY_ENDINGS = {"and", "co", "company", "corp", "corporation", "inc", "llc", "ltd"}
 
@@ -45,7 +45,7 @@ def load_model(name: str) -> Any:
 
 
 def load_training_cases(folder: Path) -> list[Case]:
-    if NEVER_TRAIN_ON & set(folder.resolve().parts):
+    if folder.resolve().name in NEVER_TRAIN_ON:
         raise SystemExit(f"{folder} is for testing, so it can't be used for training")
     return load_cases(folder)
 
