@@ -58,7 +58,12 @@ def test_the_page_loads(client: TestClient) -> None:
     assert "default-src 'self'" in page.headers["content-security-policy"]
     assert client.get("/page.js").status_code == 200
     assert client.get("/page.css").status_code == 200
-    assert client.get("/fonts/source-serif.woff2").status_code == 200
+    # Everything the page and its styles name is there, so nothing shows up blank.
+    named = re.findall(r'(?:src|href)="([\w/.-]+\.\w+)"', page.text)
+    named += re.findall(r'url\("(.+?)"\)', client.get("/page.css").text)
+    assert "rosette.svg" in named
+    for address in named:
+        assert client.get(f"/{address}").status_code == 200, address
 
 
 def test_every_sample_has_an_up_to_date_picture() -> None:
