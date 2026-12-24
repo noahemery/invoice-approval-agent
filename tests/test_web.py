@@ -61,7 +61,7 @@ def test_the_page_loads(client: TestClient) -> None:
     # Everything the page and its styles name is there, so nothing shows up blank.
     named = re.findall(r'(?:src|href)="([\w/.-]+\.\w+)"', page.text)
     named += re.findall(r'url\("(.+?)"\)', client.get("/page.css").text)
-    assert "frame.svg" in named
+    assert "rosette.svg" in named
     for address in named:
         assert client.get(f"/{address}").status_code == 200, address
 

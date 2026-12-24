@@ -5,13 +5,6 @@
   font-display: swap;
 }
 @font-face {
-  font-family: "Source Serif";
-  src: url("fonts/source-serif-italic.woff2") format("woff2");
-  font-weight: 200 900;
-  font-style: italic;
-  font-display: swap;
-}
-@font-face {
   font-family: "Libre Franklin";
   src: url("fonts/libre-franklin.woff2") format("woff2");
   font-weight: 100 900;
@@ -41,39 +34,15 @@ a { color: var(--navy); text-underline-offset: 0.2em; }
 h1, h2, legend, .name { color: var(--navy); font-family: var(--serif); font-optical-sizing: auto; }
 h2, legend { padding: 0; font-size: 1.5rem; font-weight: 500; line-height: 1.2; }
 
-/* The intro: an engraved certificate. The demo opens from it. */
-#intro { display: grid; grid-template-columns: minmax(0, 60rem); place-content: center; justify-items: center; gap: 1rem; min-height: 100vh; min-height: 100svh; padding: clamp(0.75rem, 2.5vh, 2rem) clamp(0.75rem, 3vw, 2.5rem); background: var(--tint); }
-.certificate {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  justify-items: center;
-  width: 100%;
-  padding: clamp(1rem, 3.5vh, 2.5rem) clamp(0.5rem, 4vw, 4rem) clamp(1rem, 3vh, 2rem);
-  border: clamp(2rem, 5vw, 4rem) solid transparent;
-  border-image: url("frame.svg") 72 round;
-  background: #fff;
-  box-shadow: 0 1px 2px #12304a33, 0 12px 34px #12304a24;
-  text-align: center;
-}
-.certificate img { width: clamp(4rem, 14vh, 9rem); height: auto; }
-.certificate h1 { max-width: none; margin-top: 0.35em; font-size: clamp(2.1rem, 5.6vw, 4.1rem); outline: none; }
-.lede { max-width: 34rem; margin-top: 0.9rem; font-size: clamp(1.05rem, 1.6vw, 1.25rem); text-wrap: balance; }
-.for { margin-top: 0.6rem; color: var(--quiet); font: italic 1.1rem/1.4 var(--serif); text-wrap: balance; }
-.go { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 0.9rem 1.75rem; margin-top: 1.6rem; }
-.signed { display: grid; grid-template-columns: repeat(3, 1fr); max-width: 46rem; gap: clamp(0.75rem, 4vw, 3rem); width: 100%; margin-top: clamp(1.5rem, 5vh, 3rem); border: 0; }
-.signed div { display: flex; flex-direction: column; }
-.signed dd, .signed dt { padding: 0; border: 0; text-align: center; }
-.signed dd { padding-bottom: 0.3rem; border-bottom: 1px solid var(--navy); color: var(--navy); font: italic 500 clamp(0.95rem, 2.2vw, 1.4rem)/1.2 var(--serif); white-space: nowrap; }
-#intro .caption { margin: 0; text-align: center; text-wrap: balance; }
-.signed dt { padding-top: 0.35rem; font-size: 0.875rem; }
-
 /* Top of the page */
+header { border-bottom: 3px solid var(--navy); }
 .top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.25rem 2rem; padding-block: 1.1rem; }
 .name { font-size: 1.3rem; font-weight: 650; text-decoration: none; }
 nav { display: flex; flex-wrap: wrap; gap: 0.25rem 1.75rem; font-size: 0.95rem; }
 nav a { text-decoration: none; }
 nav a:hover { text-decoration: underline; }
-.hero { position: relative; overflow: hidden; background: var(--tint); border-top: 3px solid var(--navy); }
+
+.hero { position: relative; overflow: hidden; background: var(--tint); }
 .hero::before {
   content: "";
   position: absolute;
@@ -90,7 +59,52 @@ nav a:hover { text-decoration: underline; }
 h1 { max-width: 19em; outline: none; font-size: clamp(2rem, 4vw, 3rem); font-weight: 400; line-height: 1.1; letter-spacing: -0.012em; text-wrap: balance; }
 .hero p { max-width: 38rem; margin-top: 0.85rem; font-size: 1.1rem; }
 
-main { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 23vw, 21rem); gap: clamp(1.75rem, 2.8vw, 2.5rem); padding-block: 2.25rem 3.5rem; }
+/* The landing page. The marks and notes sit at the same heights as the text on the invoice. */
+.pitch { background: var(--tint); }
+.pitch .wide { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); gap: clamp(2rem, 4vw, 4rem); align-items: center; padding-block: clamp(2rem, 6vh, 4rem); }
+.pitch h1 { font-size: clamp(2.1rem, 3.7vw, 3.6rem); }
+.pitch h1 span { display: block; text-wrap: balance; }
+.words p { max-width: 34rem; margin-block: 1.25rem 1.75rem; font-size: 1.1rem; }
+figure { display: grid; grid-template-columns: minmax(0, 1fr) 14.5rem; }
+figcaption { margin-top: 0.75rem; color: var(--quiet); font-size: 0.9rem; }
+.sheet { position: relative; container-type: inline-size; background: #fff; box-shadow: 0 1px 2px #12304a33, 0 8px 22px #12304a1f; }
+.sheet img { display: block; width: 100%; height: auto; }
+.sheet i { position: absolute; background: #cfe0ec; mix-blend-mode: multiply; }
+.sheet .vendor { inset: 10.2% 73.4% 86.8% 7.4%; }
+.sheet .order { inset: 25.5% 69.6% 71.5% 7.4%; }
+.sheet .lines { inset: 53.5% 10.1% 41% 12%; }
+.sheet .account { inset: 71.4% 66.9% 25.6% 7.4%; background: #f6cfc8; }
+.notes { position: relative; padding: 0; list-style: none; }
+.notes li { position: absolute; width: 100%; padding-left: 2.25rem; font-size: 0.95rem; line-height: 1.35; translate: 0 -0.65em; }
+.notes li::before { content: ""; position: absolute; top: 0.65em; left: 0; width: 1.6rem; border-top: 1px solid var(--navy); }
+.notes b { display: block; color: var(--navy); font-weight: 600; }
+.notes .vendor { top: 11.7%; }
+.notes .order { top: 27%; }
+.notes .lines { top: 56.3%; }
+.notes .account { top: 72.9%; }
+.notes .account b { color: var(--person); }
+.notes .account::before { border-color: var(--person); }
+.sheet i, .notes li { animation: appear 0.35s both; }
+.pitch .vendor { animation-delay: 0.5s; }
+.pitch .order { animation-delay: 1.2s; }
+.pitch .lines { animation-delay: 1.9s; }
+.pitch .account { animation-delay: 2.6s; }
+.sheet .stamp { animation: land 0.22s 3.3s cubic-bezier(0.3, 0, 0.6, 1) both; }
+@keyframes appear { from { opacity: 0; } }
+
+.outcomes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.75fr); gap: 1.75rem clamp(2rem, 4vw, 4rem); padding-block: 3.5rem; }
+.outcomes h2 { font-size: 2rem; font-weight: 400; text-wrap: balance; }
+.outcomes p { margin-block: 0.75rem 1rem; }
+.outcomes ul { padding: 0; border-top: 1px solid var(--navy); list-style: none; }
+.outcomes li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 1.5rem; padding: 0.8rem 0; border-bottom: 1px solid var(--line); }
+.outcomes b { color: var(--navy); font-weight: 600; }
+.outcomes span { grid-row: 2; }
+.outcomes strong { grid-area: 1 / 2 / 3 / 3; align-self: center; font-weight: 600; }
+.outcomes .pay { color: var(--pay); }
+.outcomes .escalate { color: var(--person); }
+
+/* The demo */
+.desk { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 23vw, 21rem); gap: clamp(1.75rem, 2.8vw, 2.5rem); padding-block: 2.25rem 3.5rem; }
 form { display: grid; grid-template-columns: clamp(19rem, 26vw, 23rem) minmax(0, 1fr); gap: clamp(1.75rem, 2.8vw, 2.5rem); align-items: start; }
 .caption { margin-top: 0.3rem; color: var(--quiet); font-size: 0.9rem; }
 
@@ -124,7 +138,7 @@ fieldset:disabled label { cursor: wait; }
 #paper.over { outline: 3px solid var(--navy); outline-offset: 3px; }
 #preview { display: block; width: 100%; height: auto; }
 #own { display: grid; place-content: center; aspect-ratio: 612 / 510; padding: 2rem; color: var(--quiet); text-align: center; overflow-wrap: anywhere; }
-#stamp {
+#stamp, .stamp {
   position: absolute;
   right: 7%;
   bottom: 4.5%;
@@ -141,7 +155,7 @@ fieldset:disabled label { cursor: wait; }
   mix-blend-mode: multiply;
   mask: url("ink.svg") center / 300px 140px;
 }
-#stamp.escalate { color: var(--person); }
+#stamp.escalate, .stamp.escalate { color: var(--person); }
 #stamp.land { animation: land 0.22s cubic-bezier(0.3, 0, 0.6, 1); }
 @keyframes land { from { scale: 1.7; opacity: 0; } }
 
@@ -208,48 +222,42 @@ td:not(:first-child) { white-space: nowrap; }
 /* How it decides, and the end of the page */
 #how { padding-block: 3rem; background: var(--tint); }
 #how h2 { font-size: 2rem; font-weight: 400; }
-ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem 3rem; margin-top: 1.5rem; padding: 0; list-style: none; counter-reset: step; }
-ol li { padding-top: 0.9rem; border-top: 1px solid var(--brass); counter-increment: step; }
-ol h3 { color: var(--navy); font-size: 1.05rem; font-weight: 600; }
-ol h3::before { content: counter(step) ". "; }
-ol p { margin-top: 0.35rem; }
+#how ol { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem 3rem; margin-top: 1.5rem; padding: 0; list-style: none; counter-reset: step; }
+#how li { padding-top: 0.9rem; border-top: 1px solid var(--brass); counter-increment: step; }
+#how h3 { color: var(--navy); font-size: 1.05rem; font-weight: 600; }
+#how h3::before { content: counter(step) ". "; }
+#how p { margin-top: 0.35rem; }
 footer { padding-block: 1.75rem; background: var(--navy); color: #d5e0e9; font-size: 0.9rem; }
 footer .wide { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0.5rem 2rem; }
 footer a { color: #fff; }
 footer :focus-visible { outline-color: #fff; }
 
 @media (max-width: 74rem) {
+  .pitch .wide { grid-template-columns: minmax(0, 1fr); }
   .hero::before { right: -13rem; }
-  main { grid-template-columns: minmax(0, 1fr); }
+  .desk { grid-template-columns: minmax(0, 1fr); }
   #checks { columns: 2 20rem; column-gap: 2.5rem; }
   #checks li { break-inside: avoid; }
 }
 @media (max-width: 56rem) {
-  form, #details, ol { grid-template-columns: minmax(0, 1fr); }
+  form, #details, #how ol { grid-template-columns: minmax(0, 1fr); }
   form { gap: 1.5rem; }
   .hero::before { right: -16rem; opacity: 0.28; }
 }
 @media (max-width: 40rem) {
+  figure, .outcomes { grid-template-columns: minmax(0, 1fr); }
+  .outcomes { padding-block: 2.5rem; }
+  .notes { grid-row: 3; margin-top: 1rem; border-top: 1px solid var(--navy); }
+  .notes li { position: static; padding: 0.5rem 0; border-bottom: 1px solid var(--line); translate: none; }
+  .notes li::before { content: none; }
   .hero::before { right: -27rem; }
-  .certificate { padding-inline: 0.75rem; }
-  .certificate h1 { font-size: 1.9rem; }
-  .lede { font-size: 1rem; }
-  .for { font-size: 1rem; }
-  .go { margin-top: 1.2rem; }
-  .signed { gap: 0.6rem; }
-  .signed dt { font-size: 0.8rem; }
   .top { padding-block: 0.8rem; }
   .hero .wide { padding-block: 1.75rem; }
   .hero p { font-size: 1rem; }
-  main { gap: 2rem; padding-block: 1.75rem 2.5rem; }
+  .desk { gap: 2rem; padding-block: 1.75rem 2.5rem; }
   #invoice { margin-inline: -1rem; padding: 1rem; }
-}
-@media (max-width: 23rem) {
-  .signed { gap: 0.3rem; }
-  .signed dd { font-size: 0.8rem; }
-  .signed dt { font-size: 0.75rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  #stamp.land, .busy #status::after { animation: none; }
+  #stamp.land, .busy #status::after, .sheet *, .notes li { animation: none; }
 }

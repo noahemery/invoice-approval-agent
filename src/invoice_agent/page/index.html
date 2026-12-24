@@ -11,23 +11,6 @@
   <script src="page.js" defer></script>
 </head>
 <body>
-  <section id="intro" aria-labelledby="title">
-    <div class="certificate">
-      <img src="seal.svg" width="204" height="204" alt="">
-      <h1 id="title" tabindex="-1">Invoice Approval Agent</h1>
-      <p class="lede">Give it an invoice. It finds the order, checks every payment rule, then pays the bill or hands it to a person.</p>
-      <p class="for">Built for whoever checks each bill against its order by hand.</p>
-      <p class="go"><a class="button" href="#demo">Open the demo</a> <a href="#how">See how it decides</a></p>
-      <dl class="signed">
-        <div><dd>AI models</dd><dt>Read and match</dt></div>
-        <div><dd>Plain code</dd><dt>Decides</dt></div>
-        <div><dd>Noah Emery</dd><dt>Built it</dt></div>
-      </dl>
-    </div>
-    <p class="caption">A demonstration with a made-up company. No money moves.</p>
-  </section>
-
-  <div id="demo" hidden>
   <header>
     <div class="top wide">
       <a class="name" href="#">Invoice Approval Agent</a>
@@ -36,78 +19,122 @@
         <a href="https://github.com/noahemery">Noah Emery on GitHub</a>
       </nav>
     </div>
+  </header>
+
+  <main id="intro">
+    <div class="pitch">
+      <div class="wide">
+        <div class="words">
+          <h1 id="title" tabindex="-1"><span>Pays the invoices that check out.</span> <span>Holds the ones that don't.</span></h1>
+          <p>An AI agent for accounts payable. It compares each bill with the order, the delivery and the vendor's records, and a person gets anything that doesn't fit.</p>
+          <a class="button" href="#demo">Open the demo</a>
+        </div>
+        <figure>
+          <div class="sheet">
+            <img src="previews/p-008.webp" width="1224" height="1020" alt="A made-up invoice from Gritstone Fasteners for $103.58">
+            <i class="vendor"></i><i class="order"></i><i class="lines"></i><i class="account"></i>
+            <p class="stamp escalate">On hold</p>
+          </div>
+          <ol class="notes">
+            <li class="vendor"><b>Reads the page</b> A bill for $103.58</li>
+            <li class="order"><b>Finds the order</b> PO-4175, still open</li>
+            <li class="lines"><b>Compares every line</b> Prices match, all received</li>
+            <li class="account"><b>Stops at the account</b> The one on file is 0032945555</li>
+          </ol>
+          <figcaption>A made-up invoice from the demo.</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <section class="wide outcomes" aria-labelledby="outcomes">
+      <div>
+        <h2 id="outcomes">What it pays, and what it holds</h2>
+        <p>These are in the demo too. You can also give it a PDF of your own.</p>
+        <a href="#demo">Check one yourself</a>
+      </div>
+      <ul>
+        <li><b>An ordinary invoice</b> <span>Everything was ordered, arrived and is billed once.</span> <strong class="pay">Paid</strong></li>
+        <li><b>Item names the vendor abbreviated</b> <span>The wording differs, but the items are the ones on the order.</span> <strong class="pay">Paid</strong></li>
+        <li><b>Goods that haven't arrived</b> <span>A vacuum is on the bill, but none has been received.</span> <strong class="escalate">On hold</strong></li>
+        <li><b>A total over the payment limit</b> <span>Everything matches, but $3,794.95 is more than it may pay alone.</span> <strong class="escalate">On hold</strong></li>
+        <li><b>An invoice that was already paid</b> <span>The same bill was paid 10 days earlier.</span> <strong class="escalate">On hold</strong></li>
+      </ul>
+    </section>
+  </main>
+
+  <main id="demo" hidden>
     <div class="hero">
       <div class="wide">
         <h1 id="headline" tabindex="-1">Checks every invoice against its order before paying it</h1>
         <p>AI models read the invoice and find the order it belongs to. Plain code makes the decision, and anything unusual goes to a person.</p>
       </div>
     </div>
-  </header>
 
-  <main class="wide">
-    <form id="form">
-      <fieldset id="choices">
-        <legend>Invoices to pay</legend>
-        <p class="caption">Choose one to check. The company, Tamarack Works, is made up.</p>
-        <div id="samples"></div>
-        <label id="upload">
-          <input id="file" type="file" accept="application/pdf,.pdf">
-          <span class="what">Your own PDF</span>
-          <span class="who">Up to 4 MB. Please don't use a real invoice.</span>
-          <span class="action">Choose file</span>
-        </label>
-      </fieldset>
+    <div class="wide desk">
+      <form id="form">
+        <fieldset id="choices">
+          <legend>Invoices to pay</legend>
+          <p class="caption">Choose one to check. The company, Tamarack Works, is made up.</p>
+          <div id="samples"></div>
+          <label id="upload">
+            <input id="file" type="file" accept="application/pdf,.pdf">
+            <span class="what">Your own PDF</span>
+            <span class="who">Up to 4 MB. Please don't use a real invoice.</span>
+            <span class="action">Choose file</span>
+          </label>
+        </fieldset>
 
-      <section id="invoice" aria-label="Chosen invoice">
-        <div id="paper">
-          <img id="preview" width="1224" height="1020" alt="" hidden>
-          <p id="own">Drop a PDF here, or choose a file.</p>
-          <p id="stamp" aria-hidden="true" hidden></p>
+        <section id="invoice" aria-label="Chosen invoice">
+          <div id="paper">
+            <img id="preview" width="1224" height="1020" alt="" hidden>
+            <p id="own">Drop a PDF here, or choose a file.</p>
+            <p id="stamp" aria-hidden="true" hidden></p>
+          </div>
+          <div class="bar">
+            <button id="send" disabled>Check this invoice</button>
+            <a id="open" target="_blank" hidden>Open the PDF</a>
+          </div>
+        </section>
+      </form>
+
+      <section id="decision" aria-labelledby="outcome">
+        <h2 id="outcome" tabindex="-1">Not checked yet</h2>
+        <p id="status" role="status"></p>
+        <ul id="reasons"></ul>
+        <ul id="checks" aria-label="Payment rules">
+          <li data-check="vendor">Approved vendor, known bank account</li>
+          <li data-check="order">Open order from that vendor</li>
+          <li data-check="lines">Items and prices match the order</li>
+          <li data-check="goods">Quantities ordered and received</li>
+          <li data-check="totals">The totals add up</li>
+          <li data-check="limits">Within the payment limits</li>
+          <li data-check="duplicate">Not paid before</li>
+          <li data-check="matcher">No concern from the AI matcher</li>
+        </ul>
+        <p id="cost"></p>
+      </section>
+
+      <section id="details" hidden>
+        <div id="read">
+          <h2>What the AI reader found</h2>
+          <dl id="fields"></dl>
         </div>
-        <div class="bar">
-          <button id="send" disabled>Check this invoice</button>
-          <a id="open" target="_blank" hidden>Open the PDF</a>
+        <div id="items">
+          <h2>Lines on the invoice</h2>
+          <div class="scroll">
+            <table>
+              <thead><tr><th>Item</th><th>Quantity</th><th>Price</th><th>Amount</th></tr></thead>
+              <tbody id="lines"></tbody>
+            </table>
+          </div>
+          <div id="match">
+            <h2>What the AI matcher said</h2>
+            <p id="explanation"></p>
+            <ul id="concerns"></ul>
+          </div>
         </div>
       </section>
-    </form>
-
-    <section id="decision" aria-labelledby="outcome">
-      <h2 id="outcome" tabindex="-1">Not checked yet</h2>
-      <p id="status" role="status"></p>
-      <ul id="reasons"></ul>
-      <ul id="checks" aria-label="Payment rules">
-        <li data-check="vendor">Approved vendor, known bank account</li>
-        <li data-check="order">Open order from that vendor</li>
-        <li data-check="lines">Items and prices match the order</li>
-        <li data-check="goods">Quantities ordered and received</li>
-        <li data-check="totals">The totals add up</li>
-        <li data-check="limits">Within the payment limits</li>
-        <li data-check="duplicate">Not paid before</li>
-        <li data-check="matcher">No concern from the AI matcher</li>
-      </ul>
-      <p id="cost"></p>
-    </section>
-
-    <section id="details" hidden>
-      <div id="read">
-        <h2>What the AI reader found</h2>
-        <dl id="fields"></dl>
-      </div>
-      <div id="items">
-        <h2>Lines on the invoice</h2>
-        <div class="scroll">
-          <table>
-            <thead><tr><th>Item</th><th>Quantity</th><th>Price</th><th>Amount</th></tr></thead>
-            <tbody id="lines"></tbody>
-          </table>
-        </div>
-        <div id="match">
-          <h2>What the AI matcher said</h2>
-          <p id="explanation"></p>
-          <ul id="concerns"></ul>
-        </div>
-      </div>
-    </section>
+    </div>
   </main>
 
   <section id="how">
@@ -127,6 +154,5 @@
       <p>Built by <a href="https://github.com/noahemery">Noah Emery</a></p>
     </div>
   </footer>
-  </div>
 </body>
 </html>

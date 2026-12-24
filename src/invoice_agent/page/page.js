@@ -227,14 +227,15 @@ document.addEventListener("drop", (event) => {
   if (!$("choices").disabled && !$("demo").hidden) chooseOwn(event.dataTransfer.files[0]);
 });
 
-// The plain address opens the intro. Any #part of the demo skips it, so links and Back work.
+// The plain address opens the landing page and #demo opens the demo. #how is on both.
 function showPart(event) {
   const part = location.hash.slice(1);
-  $("intro").hidden = Boolean(part);
-  $("demo").hidden = !part;
-  if (part && part !== "demo") $(part)?.scrollIntoView();
-  else scrollTo({ top: 0, behavior: "instant" });
-  if (event) $(part ? "headline" : "title").focus({ preventScroll: true });
+  if (part === "how") return;
+  const demo = part === "demo";
+  $("intro").hidden = demo;
+  $("demo").hidden = !demo;
+  scrollTo({ top: 0, behavior: "instant" });
+  if (event) $(demo ? "headline" : "title").focus({ preventScroll: true });
 }
 
 addEventListener("hashchange", showPart);
