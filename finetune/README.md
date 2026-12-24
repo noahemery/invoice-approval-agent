@@ -107,7 +107,7 @@ You need an NVIDIA GPU, a current driver and [uv](https://docs.astral.sh/uv/). `
    uv run python compare.py --data ../data/practice --gpu-dollars-per-hour <price> runs/untrained-practice.jsonl
    ```
 
-4. Train. Keep the computer from going to sleep. If it stops partway, run the same command with `--resume`. It carries on from the end of the last full epoch, and there are three.
+4. Train. Keep the computer from going to sleep. If it stops partway, run the same command with `--resume`. It carries on from the last quarter it finished.
 
    ```sh
    uv run python train.py --data ../data/train --out runs/first

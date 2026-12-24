@@ -51,6 +51,6 @@ def append_reading(path: Path, reading: Reading) -> None:
 def load_readings(path: Path) -> list[Reading]:
     return [
         Reading.model_validate_json(line)
-        for line in path.read_text(encoding="utf-8").splitlines()
+        for line in path.read_text(encoding="utf-8").split("\n")  # splitlines() also splits replies
         if line
     ]

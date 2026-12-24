@@ -12,7 +12,7 @@ import read_claude
 from compare import FIELDS, likely_range, main, report, score
 from conftest import make_case, write_set
 from prompt import INSTRUCTIONS, answer, parse_answer, pdf_text
-from readings import Reading, load_readings, make_reading
+from readings import Reading, append_reading, load_readings, make_reading
 
 from invoice_agent import reader, settings
 from invoice_agent.models import InvoiceFields
@@ -98,6 +98,15 @@ def test_the_fair_sets_never_show_their_misses(tmp_path: Path, name: str) -> Non
     folder = write_set(tmp_path / name, [make_case(1, "Birch & Co")])
     with pytest.raises(SystemExit, match="stay closed"):
         main(["--data", str(folder), "--misses", str(tmp_path / "x.jsonl")])
+
+
+def test_a_reply_with_unusual_line_breaks_can_be_loaded_again(tmp_path: Path) -> None:
+    path = tmp_path / "readings.jsonl"
+    reply = "one\u2028two\u0085three\r\nfour"
+    saved = make_reading(model="m", case_id="t-1", reply=reply, seconds=1)
+    append_reading(path, saved)
+    append_reading(path, saved)
+    assert load_readings(path) == [saved, saved]
 
 
 def test_one_wrong_field_makes_the_invoice_wrong() -> None:
