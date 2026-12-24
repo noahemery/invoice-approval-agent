@@ -3,84 +3,112 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="Try an agent that reads an invoice, matches it to the order, and decides whether to pay it.">
-  <meta name="theme-color" content="#141312">
-  <title>Invoice approval agent</title>
-  <link rel="preload" href="fonts/archivo.woff2" as="font" type="font/woff2" crossorigin>
+  <meta name="description" content="Try an agent that checks each invoice against its order before paying it.">
+  <title>Invoice Approval Agent</title>
+  <link rel="preload" href="fonts/source-serif.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/libre-franklin.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="page.css">
   <script src="page.js" defer></script>
 </head>
 <body>
   <header>
-    <h1>Invoice approval agent</h1>
-    <p>AI models read an invoice and match it to its order. Then plain code decides whether to pay it or send it to a person.</p>
+    <div class="top wide">
+      <p class="name">Invoice Approval Agent</p>
+      <nav>
+        <a href="#how">How it decides</a>
+        <a href="https://github.com/noahemery">Noah Emery on GitHub</a>
+      </nav>
+    </div>
+    <div class="hero">
+      <div class="wide">
+        <h1>Checks every invoice against its order before paying it</h1>
+        <p>AI models read the invoice and find the order it belongs to. Plain code makes the decision, and anything unusual goes to a person.</p>
+      </div>
+    </div>
   </header>
 
-  <main>
+  <main class="wide">
     <form id="form">
       <fieldset id="choices">
-        <legend>Pick an invoice</legend>
+        <legend>Invoices to pay</legend>
+        <p class="caption">Choose one to check. The company, Tamarack Works, is made up.</p>
         <div id="samples"></div>
         <label id="upload">
           <input id="file" type="file" accept="application/pdf,.pdf">
-          <span>Upload your own PDF</span>
-          <small>Up to 4 MB. Please don't use a real invoice.</small>
+          <span class="what">Your own PDF</span>
+          <span class="who">Up to 4 MB. Please don't use a real invoice.</span>
+          <span class="action">Choose file</span>
         </label>
       </fieldset>
 
       <section id="invoice" aria-label="Chosen invoice">
+        <div id="paper">
+          <img id="preview" width="1224" height="1020" alt="" hidden>
+          <p id="own">Drop a PDF here, or choose a file.</p>
+          <p id="stamp" aria-hidden="true" hidden></p>
+        </div>
         <div class="bar">
           <button id="send" disabled>Check this invoice</button>
           <a id="open" target="_blank" hidden>Open the PDF</a>
         </div>
-        <div id="paper">
-          <img id="preview" width="1224" height="1020" alt="" hidden>
-          <p id="own">Drop a PDF here, or upload one.</p>
-        </div>
       </section>
     </form>
 
-    <section id="decision" aria-label="Decision">
+    <section id="decision" aria-labelledby="outcome">
+      <h2 id="outcome" tabindex="-1">Not checked yet</h2>
       <p id="status" role="status"></p>
+      <ul id="reasons"></ul>
+      <ul id="checks" aria-label="Payment rules">
+        <li data-check="vendor">Approved vendor, known bank account</li>
+        <li data-check="order">Open order from that vendor</li>
+        <li data-check="lines">Items and prices match the order</li>
+        <li data-check="goods">Quantities ordered and received</li>
+        <li data-check="totals">The totals add up</li>
+        <li data-check="limits">Within the payment limits</li>
+        <li data-check="duplicate">Not paid before</li>
+        <li data-check="matcher">No concern from the AI matcher</li>
+      </ul>
+      <p id="cost"></p>
+    </section>
 
-      <div id="steps">
-        <h2>What happens when you check it</h2>
-        <ol>
-          <li><small>AI model</small><h3>Read</h3><p>Turns the PDF into fields. Plain code compares them with the page.</p></li>
-          <li><small>AI model</small><h3>Match</h3><p>Finds the order and pairs up each line. It can look, but it can't pay.</p></li>
-          <li class="code"><small>Plain code</small><h3>Decide</h3><p>Checks every payment rule. If one fails, a person gets the invoice.</p></li>
-        </ol>
+    <section id="details" hidden>
+      <div id="read">
+        <h2>What the AI reader found</h2>
+        <dl id="fields"></dl>
       </div>
-
-      <section id="result" tabindex="-1" aria-labelledby="outcome" hidden>
-        <div id="verdict">
-          <h2 id="outcome"></h2>
-          <ul id="reasons"></ul>
-          <p id="paid" hidden>Every payment rule passed. The payment is simulated.</p>
+      <div id="items">
+        <h2>Lines on the invoice</h2>
+        <div class="scroll">
+          <table>
+            <thead><tr><th>Item</th><th>Quantity</th><th>Price</th><th>Amount</th></tr></thead>
+            <tbody id="lines"></tbody>
+          </table>
         </div>
-        <div id="match" hidden>
-          <h3>What the matcher said</h3>
+        <div id="match">
+          <h2>What the AI matcher said</h2>
           <p id="explanation"></p>
           <ul id="concerns"></ul>
         </div>
-        <div id="read" hidden>
-          <h3>What the reader found</h3>
-          <dl id="fields"></dl>
-          <div class="scroll">
-            <table>
-              <thead><tr><th>Item</th><th>Qty</th><th>Price</th><th>Amount</th></tr></thead>
-              <tbody id="lines"></tbody>
-            </table>
-          </div>
-        </div>
-        <p id="cost"></p>
-      </section>
+      </div>
     </section>
   </main>
 
+  <section id="how">
+    <div class="wide">
+      <h2>How it decides</h2>
+      <ol>
+        <li><h3>An AI model reads the PDF</h3><p>It copies out the vendor, amounts and lines. Plain code then compares its answer with the page, in case the document fooled it.</p></li>
+        <li><h3>A second model finds the order</h3><p>It pairs each line with a line on the purchase order. It can look things up, but it has no way to pay.</p></li>
+        <li><h3>Plain code applies the rules</h3><p>It loads the company's records again and checks every rule. If one fails, a person gets the invoice and the reasons.</p></li>
+      </ol>
+    </div>
+  </section>
+
   <footer>
-    <p>The company, its records and the payments are all made up.</p>
-    <p>Built by <a href="https://github.com/noahemery">Noah Emery</a></p>
+    <div class="wide">
+      <p>This is a demonstration. Tamarack Works, its vendors, its records and the payments are all made up, and no money moves.</p>
+      <p>Built by <a href="https://github.com/noahemery">Noah Emery</a></p>
+    </div>
   </footer>
 </body>
 </html>

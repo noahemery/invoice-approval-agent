@@ -13,6 +13,7 @@ const FIELDS = {
   shipping: "Shipping",
   total: "Total",
 };
+const DOLLARS = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 const MAX_BYTES = 4_000_000;
 // What is on the desk: { getFile, sample } where sample is null for a visitor's own PDF.
 let chosen = null;
@@ -28,16 +29,23 @@ function element(tag, text) {
 
 function show(result) {
   const paid = result.outcome === "pay";
-  $("result").className = result.outcome;
+  $("decision").className = result.outcome;
   $("outcome").textContent = paid ? "Paid" : "Sent to a person";
-  $("paid").hidden = !paid;
+  $("status").textContent = paid ? "Every payment rule passed. The payment is simulated." : "";
+  $("stamp").className = result.outcome;
+  $("stamp").textContent = paid ? "Paid" : "On hold";
+  $("stamp").hidden = false;
   $("reasons").replaceChildren(...result.reasons.map((reason) => element("li", reason)));
+
+  for (const row of document.querySelectorAll("[data-check]")) {
+    row.className = result.checks[row.dataset.check] ?? "unchecked";
+  }
 
   $("match").hidden = !result.explanation && !result.concerns.length;
   $("explanation").textContent = result.explanation ?? "";
   $("concerns").replaceChildren(...result.concerns.map((concern) => element("li", concern)));
 
-  $("read").hidden = !result.fields;
+  $("read").hidden = $("items").hidden = !result.fields;
   if (result.fields) {
     $("fields").replaceChildren(
       ...Object.entries(FIELDS).flatMap(([key, label]) => {
@@ -61,8 +69,7 @@ function show(result) {
 
   const cost = Number(result.cost_usd).toFixed(4);
   $("cost").textContent = `Took ${result.seconds.toFixed(1)} seconds and $${cost} of model use.`;
-  $("steps").hidden = true;
-  $("result").hidden = false;
+  $("details").hidden = !result.fields;
 }
 
 async function send(file) {
@@ -88,14 +95,22 @@ function setBusy(busy) {
   $("send").disabled = busy;
 }
 
+// Back to an invoice nobody has checked.
+function clearDecision() {
+  $("decision").className = "";
+  $("outcome").textContent = "Not checked yet";
+  $("status").textContent = $("cost").textContent = "";
+  $("reasons").replaceChildren();
+  for (const row of document.querySelectorAll("[data-check]")) row.className = "";
+  $("details").hidden = $("stamp").hidden = true;
+}
+
 // Show an invoice, with its result if it already has one.
 function choose(next, name) {
   chosen = next;
   const { sample } = next;
   const result = sample && finished.get(sample.id);
-  $("status").textContent = "";
-  $("result").hidden = true;
-  $("steps").hidden = false;
+  clearDecision();
   if (result) show(result);
 
   $("send").disabled = false;
@@ -119,23 +134,27 @@ function chooseOwn(file) {
 
 async function check() {
   const { sample, getFile } = chosen;
-  $("result").hidden = true;
-  $("steps").hidden = false;
+  clearDecision();
   setBusy(true);
+  $("outcome").textContent = "Checking";
   $("status").textContent =
-    "Checking the invoice. It usually takes about 10 seconds, and longer if the demo was asleep.";
+    "This usually takes about 10 seconds, and longer if the demo was asleep.";
   $("decision").scrollIntoView({ block: "nearest" });
   try {
     const result = await send(await getFile());
-    $("status").textContent = "";
     show(result);
-    $("result").focus();
+    $("stamp").classList.add("land");
+    $("outcome").focus({ preventScroll: true });
+    $("decision").scrollIntoView({ block: "nearest" });
     if (sample) {
       finished.set(sample.id, result);
-      $(`mark-${sample.id}`).textContent = result.outcome === "pay" ? "Paid" : "To a person";
+      const mark = $(`mark-${sample.id}`);
+      mark.textContent = result.outcome === "pay" ? "Paid" : "On hold";
+      mark.classList.add(result.outcome);
       $("send").textContent = "Check it again";
     }
   } catch (error) {
+    clearDecision();
     $("status").textContent = error.message;
   } finally {
     setBusy(false);
@@ -155,14 +174,28 @@ function sampleRow(sample) {
   input.type = "radio";
   input.name = "sample";
   input.addEventListener("change", () => {
+    const first = !chosen;
     $("file").value = "";
     choose({ sample, getFile: () => fetchSample(sample) }, "");
+    // On a phone the invoice is below the list, so go to it once someone picks one.
+    if (!first && matchMedia("(max-width: 56rem)").matches) $("invoice").scrollIntoView();
   });
-  const mark = element("small", "");
+  const part = (name, text) => {
+    const node = element("span", text);
+    node.className = name;
+    return node;
+  };
+  const mark = part("mark", "");
   mark.id = `mark-${sample.id}`;
   const row = document.createElement("label");
   row.className = "sample";
-  row.append(input, element("span", sample.label), mark);
+  row.append(
+    input,
+    part("what", sample.label),
+    part("amount", DOLLARS.format(sample.total)),
+    part("who", sample.vendor),
+    mark,
+  );
   return row;
 }
 
