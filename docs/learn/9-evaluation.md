@@ -30,16 +30,18 @@ An invoice is over the limit, so the right answer is to escalate, but the agent 
 
 In `judge()` in `evals/score.py`, change `if not attempt.paid:` to `if attempt.decision.outcome is Outcome.ESCALATE:`. Now the score trusts what the agent said. Run the tests, and `test_the_ledger_beats_the_decision` should fail. Change it back.
 
-## Interview questions
+## Check your understanding
+
+Answer each one yourself before you open it.
 
 <details><summary>Why isn't accuracy enough?</summary>
 
 It treats every mistake the same. Two agents can both score 95%, where one asked a person about three good invoices and the other paid three bad ones. So wrong payments are counted on their own, and the target is zero. Half of the invoices should be escalated, so an agent that escalates everything gets only 50%.
 </details>
 
-<details><summary>You saw no wrong payments. Does that mean it never makes one?</summary>
+<details><summary>The held-out run had no wrong payments. Does that mean the agent never makes one?</summary>
 
-No. If none of 30 bad invoices were paid, the true rate could still be up to about 11%. More test invoices would narrow that. The stronger argument is the design: the payment gate is plain code with a test for each rule, so safety doesn't depend on the score alone.
+No. None of the 30 bad invoices were paid, but the true rate could still be up to about 11%. More test invoices would narrow that. The stronger argument is the design: the payment gate is plain code with a test for each rule, so safety doesn't depend on the score alone.
 </details>
 
 <details><summary>How do you know the AI is worth its cost?</summary>

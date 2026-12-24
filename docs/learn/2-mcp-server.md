@@ -30,7 +30,9 @@ Now the same call from the `gate` caller:
 
 In `server.py`, find `if not may_call(CALLER_SCOPES[caller], params.name):` and change it to `if False:`. Run `uv run --env-file .env pytest tests/test_server.py`. `test_the_matcher_cannot_pay_and_the_attempt_is_logged` should fail, along with others, because the matcher can now pay. Change it back.
 
-## Interview questions
+## Check your understanding
+
+Answer each one yourself before you open it.
 
 <details><summary>What happens if the audit log can't be written?</summary>
 
