@@ -4,6 +4,7 @@ The samples are practice cases. The held-out set is never used here, so nobody
 can tune the agent against it by watching the demo.
 """
 
+from functools import cache
 from pathlib import Path
 
 import psycopg
@@ -48,6 +49,20 @@ GRANT EXECUTE ON FUNCTION undo_old_demo_payments() TO invoice_app;
 def sample_cases() -> list[Case]:
     by_id = {case.id: case for case in load_cases(PRACTICE)}
     return [by_id[case_id] for case_id in SAMPLES]
+
+
+@cache
+def sample_list() -> list[dict[str, str]]:
+    """What the page's list shows for each sample: a label, and who asks for how much."""
+    return [
+        {
+            "id": case.id,
+            "label": SAMPLES[case.id],
+            "vendor": case.truth.vendor_name,
+            "total": str(case.truth.total),
+        }
+        for case in sample_cases()
+    ]
 
 
 def demo_records(cases: list[Case]) -> Records:

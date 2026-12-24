@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="300" height="140">
+<!-- Used as a mask, so the stamp looks inked and a little uneven. -->
+<filter id="ink"><feTurbulence type="fractalNoise" baseFrequency=".55" numOctaves="3" seed="4"/><feColorMatrix values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -6 4.3"/></filter>
+<rect width="300" height="140" filter="url(#ink)"/>
+</svg>

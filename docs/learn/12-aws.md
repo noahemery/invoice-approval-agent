@@ -10,7 +10,7 @@ It puts the agent behind a public web page where anyone can upload an invoice an
 2. `read_pdf()` checks the type and stops reading at 4 MB.
 3. `claim_upload()` counts it against today's limit. If the database can't count it, nothing else runs.
 4. `process_invoice()` does the real work: read, match, decide. The page knows nothing deeper than that.
-5. `describe()` turns the result into plain words, and `page/page.js` shows them.
+5. `describe()` turns the result into plain words, `check_results()` works out which rules passed, and `page/page.js` shows both.
 
 The page shows each sample as a picture, stored in `page/previews/`. After changing the practice set or the list of samples, draw them again with `uv run python -m generator.previews`. A test fails if you forget.
 

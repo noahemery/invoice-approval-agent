@@ -1,4 +1,5 @@
 import asyncio
+import re
 import time
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -53,11 +54,11 @@ def pipeline_calls(monkeypatch: pytest.MonkeyPatch) -> list[bytes]:
 
 def test_the_page_loads(client: TestClient) -> None:
     page = client.get("/")
-    assert "Invoice approval agent" in page.text
+    assert "Invoice Approval Agent" in page.text
     assert "default-src 'self'" in page.headers["content-security-policy"]
     assert client.get("/page.js").status_code == 200
     assert client.get("/page.css").status_code == 200
-    assert client.get("/fonts/archivo.woff2").status_code == 200
+    assert client.get("/fonts/source-serif.woff2").status_code == 200
 
 
 def test_every_sample_has_an_up_to_date_picture() -> None:
@@ -199,6 +200,33 @@ def test_a_stuck_invoice_gets_an_answer(
 
 def test_every_reason_has_words_for_visitors() -> None:
     assert set(web.REASON_TEXT) == set(Reason)
+
+
+def test_the_page_lists_every_rule_the_gate_has() -> None:
+    before_the_gate = {
+        Reason.HIDDEN_TEXT,
+        Reason.READING_MISMATCH,
+        Reason.PROCESSING_ERROR,
+        Reason.RULES_NOT_WRITTEN,
+    }
+    assert set().union(*web.CHECKS.values()) == set(Reason) - before_the_gate
+    page = (Path(web.__file__).parent / "page" / "index.html").read_text()
+    assert re.findall(r'data-check="(\w+)"', page) == list(web.CHECKS)
+
+
+def test_the_rules_shown_follow_the_decision() -> None:
+    assert set(web.check_results([]).values()) == {"passed"}
+    failed = web.check_results([Reason.OVER_LIMIT])
+    assert [name for name, result in failed.items() if result != "passed"] == ["limits"]
+
+
+def test_a_rule_that_never_ran_is_not_shown_as_passed() -> None:
+    no_order = web.check_results([Reason.PO_NOT_FOUND])
+    assert (no_order["order"], no_order["lines"]) == ("failed", "unchecked")
+    assert no_order["goods"] == "unchecked"
+    assert web.check_results([Reason.VENDOR_UNKNOWN])["order"] == "unchecked"
+    assert web.check_results([Reason.PROCESSING_ERROR]) == {}
+    assert web.check_results([Reason.HIDDEN_TEXT, Reason.READING_MISMATCH]) == {}
 
 
 def test_the_page_never_adds_invoice_text_as_html() -> None:
