@@ -15,7 +15,7 @@ The [live demo](https://ubyzut2sh2c3kslsv3ww6uzkx40pycol.lambda-url.us-east-2.on
 
 ## Set up once, about 30 minutes
 
-1. **AWS account.** Use [Sign up for AWS (advanced)](https://docs.aws.amazon.com/accounts/latest/reference/getting-started.html), which asks for a card, and choose the **Free** plan. These steps are written for that one. The newer sign-up with Google or GitHub [picks the region for you and limits permissions and services](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html), and nobody has tried this setup there. Then turn on two-step sign-in for the main login, and use `us-east-1` for everything.
+1. **AWS account.** Use [Sign up for AWS (advanced)](https://docs.aws.amazon.com/accounts/latest/reference/getting-started.html), which asks for a card, and choose the **Free** plan. These steps are written for that one. The newer sign-up with Google or GitHub [picks the region for you and limits permissions and services](https://docs.aws.amazon.com/accounts/latest/reference/sign-up-for-aws.html), and nobody has tried this setup there. Then turn on two-step sign-in for the main login, and use one region for everything. The live demo uses `us-east-2`.
 
    The free plan ends after six months or when the credits run out, whichever is first, and AWS closes the account. Upgrade before then to keep the demo up. AWS keeps the data for 90 days after that.
 2. **Database.** Create a free Postgres at [Neon](https://neon.com). Name the database `invoices`, not anything ending in `_test`, because the tests empty those. Then, on your own computer, put these in `.env`:

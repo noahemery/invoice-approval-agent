@@ -2,7 +2,7 @@
 
 ## What it does
 
-It makes invoices as PDFs, together with the company records behind them and the right answer for each. There are 50 practice invoices to build with and 60 held-out ones that only the final score uses. It can also make a training set of any size for the fine-tuned model.
+It makes invoices as PDFs, together with the company records behind them and the right answer for each. There are 50 practice invoices to build with and 60 held-out ones that only the final score uses. For the fine-tuned model it can make a training set of any size, plus a development set and a final test set.
 
 ## Follow one example
 
@@ -15,7 +15,7 @@ It makes invoices as PDFs, together with the company records behind them and the
 ## Why it's built this way
 
 - **The answer comes from how the invoice was built.** The other option was to run the payment rules and save what they say. Then a mistake in the rules would also be in the answers, and the test could never find it.
-- **The held-out set has its own vendors, products and layouts.** Otherwise a good score could mean the agent had only learned the practice invoices.
+- **Every set that gives a score has its own vendors, products and layouts.** Otherwise a good score could mean the agent had only learned the practice invoices.
 - **Half should be paid.** An agent that always escalates scores 50%, so it can't look good.
 
 ## How it compares with real invoices
@@ -39,6 +39,27 @@ What still isn't like real life:
 - **Half need a person.** [One industry report](https://www.tellius.com/resources/blog/blocked-invoices-three-way-match-linkage) puts the average near 18%. Half is on purpose, so that always escalating scores 50%.
 - **How often each problem appears is my choice.** I found no public numbers for it.
 
+## The sets for the fine-tuned model
+
+The first training set had 4 designs and 64 vendors. The small model read 49 of 50 practice invoices with those designs fully right, but only 42 of 60 with new ones. The likely cause is that it learned the designs instead of how to read. So there are three newer sets:
+
+| Set | Invoices | Vendors | Designs | Used for |
+|---|---|---|---|---|
+| `data/train`, not saved in Git | any number | 600 | 600, one per vendor | training |
+| `data/dev` | 100 | 48 | 6, drawn by hand | scoring as often as you like |
+| `data/final` | 200 | 96 | its own, drawn by hand | one score per finished model |
+
+- **Training designs are put together at random.** `mix()` in `generator/mixed_layouts.py` picks a header, where the numbers and dates sit, the columns and their order, labels, money style and where the totals go. Drawing 600 by hand was the other option, and nobody has time for that.
+- **Vendors and products are made up from word lists.** `generator/made_up.py` joins them, and no two sets share a name, product or design. A test checks that.
+- **Dates, bank accounts and order numbers vary too.** They follow one pattern in the practice set, which a model could learn by heart.
+- **The same author wrote all of them.** Common labels such as "Invoice no." appear in more than one set, and the sums, the buyer and the kinds of mistakes work the same way. A good final score shows the model reads new designs, not that it reads every real invoice.
+
+```sh
+uv run python -m generator train --count 5000 --seed 1
+```
+
+That takes about two minutes. To make the first version of the training set again, use commit `7b7f3bc`.
+
 ## Check the 60 answers
 
 ```sh
@@ -58,7 +79,7 @@ Open the page it names. Pick your own answer first, then compare. If an answer i
 
 ## Break it
 
-In `generator/practice_catalog.py`, change the vendor name `Harrowpine Hardware LLC` to `Voltmere Electric Wholesale`, which is a held-out vendor. Run `uv run pytest tests/test_generator.py`. `test_heldout_shares_no_vendor_layout_or_product_with_practice` should fail. So does the test that compares the saved files with the generator. Change it back.
+In `generator/practice_catalog.py`, change the vendor name `Harrowpine Hardware LLC` to `Voltmere Electric Wholesale`, which is a held-out vendor. Run `uv run pytest tests/test_generator.py`. `test_no_two_sets_share_a_vendor_design_or_product` should fail. So does the test that compares the saved files with the generator. Change it back.
 
 ## Interview questions
 

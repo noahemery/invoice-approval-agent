@@ -8,6 +8,7 @@ from pathlib import Path
 import compare
 import pytest
 import read_local
+import run_round
 import train
 from conftest import make_case, write_set
 from readings import load_readings
@@ -64,10 +65,15 @@ def test_too_long_invoices_stop_training_instead_of_being_cut(
         train.build_examples(load_cases(training_set), training_set, tokenizer, max_tokens=50)
 
 
-@pytest.mark.parametrize("name", ["heldout", "practice", "attacks"])
+@pytest.mark.parametrize("name", ["heldout", "practice", "attacks", "dev", "final"])
 def test_test_sets_cannot_be_trained_on(tmp_path: Path, name: str) -> None:
     with pytest.raises(SystemExit, match="is for testing"):
         train.load_training_cases(tmp_path / name)
+
+
+def test_every_set_in_the_repository_is_blocked_from_training() -> None:
+    sets = {folder.name for folder in run_round.DATA.iterdir() if folder.is_dir()}
+    assert sets - {"train"} == train.NEVER_TRAIN_ON
 
 
 def test_the_check_uses_vendors_the_model_never_saw(training_set: Path) -> None:

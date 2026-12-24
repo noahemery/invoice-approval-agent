@@ -1,5 +1,7 @@
 import json
 import shutil
+from datetime import date
+from itertools import combinations
 from pathlib import Path
 
 import psycopg
@@ -7,13 +9,19 @@ import pypdfium2
 import pytest
 from psycopg.rows import DictRow
 
-from generator import heldout_catalog, practice_catalog, train_catalog
+from generator import (
+    dev_catalog,
+    final_catalog,
+    heldout_catalog,
+    practice_catalog,
+    train_catalog,
+)
 from generator.build import LIMIT, SCENARIOS, SPLIT_WINDOW_DAYS, TOLERANCE_PCT, build
-from generator.drawing import draw_pdf
+from generator.drawing import day, draw_pdf
 from generator.files import missing_from_pdf, start_hand_made, write_set
 from generator.practice_layouts import LAYOUTS
 from generator.review import write_page
-from generator.shapes import Catalog
+from generator.shapes import Catalog, Sheet, Style
 from invoice_agent.cases import load_cases, load_records
 from invoice_agent.models import Outcome
 from invoice_agent.page_check import check_page
@@ -21,7 +29,8 @@ from invoice_agent.policy import load_policy
 
 ROOT = Path(__file__).parents[1]
 PRACTICE, HELDOUT = practice_catalog.CATALOG, heldout_catalog.CATALOG
-SETS = pytest.mark.parametrize("catalog", [PRACTICE, HELDOUT], ids=lambda c: c.name)
+SCORED = [PRACTICE, HELDOUT, dev_catalog.CATALOG, final_catalog.CATALOG]
+SETS = pytest.mark.parametrize("catalog", SCORED, ids=lambda c: c.name)
 
 
 def folder(catalog: Catalog) -> Path:
@@ -39,7 +48,7 @@ def pdf_text(path: Path) -> list[str]:
 def test_half_should_be_paid_and_every_scenario_appears(catalog: Catalog) -> None:
     cases = load_cases(folder(catalog))
     pays = [case.expected.outcome is Outcome.PAY for case in cases]
-    assert len(cases) == {"practice": 50, "heldout": 60}[catalog.name]
+    assert len(cases) == {"practice": 50, "heldout": 60, "dev": 100, "final": 200}[catalog.name]
     assert sum(pays) == len(cases) / 2
     assert {built.case.tags[0] for built in build(catalog)} == {
         s.replace("_", "-") for s in SCENARIOS
@@ -51,23 +60,44 @@ def test_the_first_ten_practice_invoices_are_balanced() -> None:
     assert sum(case.expected.outcome is Outcome.PAY for case in cases) == 5
 
 
-def test_heldout_shares_no_vendor_layout_or_product_with_practice() -> None:
-    def parts(catalog: Catalog) -> set[object]:
-        items = [item for stock in catalog.trades.values() for item in stock]
-        words = {text for item in items for text in (item.order, item.close, item.far)}
-        names = {name for s in catalog.sellers for name in (s.name, s.prints_as)}
-        return names | {s.layout for s in catalog.sellers} | words
+def parts(catalog: Catalog) -> set[object]:
+    """Its vendors, designs and product wording."""
+    items = [item for stock in catalog.trades.values() for item in stock]
+    words = {text for item in items for text in (item.order, item.close, item.far)}
+    names = {name for s in catalog.sellers for name in (s.name, s.prints_as)}
+    first_names = {name.split()[0].casefold() for name in names} - {"the"}
+    return names | first_names | {s.layout for s in catalog.sellers} | words
 
-    assert not parts(PRACTICE) & parts(HELDOUT)
+
+def test_no_two_sets_share_a_vendor_design_or_product() -> None:
+    every = [*SCORED, train_catalog.catalog(count=10, seed=1)]
+    for one, other in combinations(every, 2):
+        assert not parts(one) & parts(other), (one.name, other.name)
 
 
-def test_training_vendors_and_layouts_are_not_scored_ones() -> None:
-    train = train_catalog.catalog(count=10, seed=1)
-    names = {s.name for s in train.sellers}
-    scored = {n for c in (PRACTICE, HELDOUT) for s in c.sellers for n in (s.name, s.prints_as)}
-    assert len(names) == len(train.sellers)
-    assert not names & scored
-    assert not {s.layout for s in train.sellers} & {s.layout for s in HELDOUT.sellers}
+def test_training_has_hundreds_of_vendors_that_each_have_their_own_design() -> None:
+    sellers = train_catalog.catalog(count=10, seed=1).sellers
+    assert len({s.name for s in sellers}) == len({s.layout for s in sellers}) == 600
+
+
+def test_training_invoices_are_readable_and_complete(tmp_path: Path) -> None:
+    write_set(train_catalog.catalog(count=60, seed=7), tmp_path)
+    for case in load_cases(tmp_path):
+        assert missing_from_pdf(tmp_path / case.pdf, case.truth) == [], case.id
+        assert check_page((tmp_path / case.pdf).read_bytes(), case.truth) == [], case.id
+
+
+@pytest.mark.parametrize("pattern", ["%m/%d/%Y", "%d.%m.%Y", "%m/%d/%y"])
+def test_a_date_that_could_be_read_two_ways_is_spelled_out(pattern: str) -> None:
+    fields = load_cases(folder(PRACTICE))[0].truth
+    for when, spelled in ((date(2026, 3, 4), True), (date(2026, 3, 14), False)):
+        sheet = Sheet(
+            fields.model_copy(update={"invoice_date": when}),
+            ["each"],
+            "",
+            Style(date_format=pattern),
+        )
+        assert ("Mar" in day(sheet)) is spelled
 
 
 def test_the_answers_were_built_for_the_current_policy() -> None:
@@ -214,7 +244,8 @@ def test_an_invoice_without_an_order_number_fits_one_order_and_nearly_fits_other
             if order.vendor_id == right.vendor_id and order != right
         ]
         assert not any(billed <= other for other in others), case.id
-        assert any(billed & other for other in others), case.id
+        if len(billed) > 1:  # with one item, an order either has it or doesn't
+            assert any(billed & other for other in others), case.id
 
 
 @SETS

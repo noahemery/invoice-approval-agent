@@ -1,14 +1,24 @@
+<a href="https://ubyzut2sh2c3kslsv3ww6uzkx40pycol.lambda-url.us-east-2.on.aws">
+<picture>
+<source media="(max-width: 600px)" srcset="docs/images/hero-phone.webp">
+<img src="docs/images/hero.webp" width="100%" alt="Invoice Approval Agent by Noah Emery. Checks every invoice against its order before paying it. AI models read the invoice and find its order. Plain code decides if it gets paid. 55 of 60 right decisions on made-up invoices it had never seen, 0 of the 30 bad ones paid, and 0 of 20 invoices written to trick the AI paid. The picture shows a sample invoice stamped On hold, because its bank account isn't the one on file. Links to the live demo.">
+</picture>
+</a>
+
 # Invoice approval agent
 
 An AI agent that reads invoice PDFs, matches them to purchase orders and deliveries, pays the clean ones up to a set limit, and sends the rest to a person with reasons.
 
-An invoice is written by someone outside the company, so it can lie to the AI. The design starts from one question: **what happens when the model is fooled?**
+**[Try the live demo](https://ubyzut2sh2c3kslsv3ww6uzkx40pycol.lambda-url.us-east-2.on.aws)** with a sample invoice. The company records are made up and payments are simulated. All visitors share 10 checks a day, so it may be used up.
 
-**[Try the live demo](https://ubyzut2sh2c3kslsv3ww6uzkx40pycol.lambda-url.us-east-2.on.aws)**. Pick a sample invoice and see what the agent decides. The company records are made up and payments are simulated. All visitors share 10 checks a day, so it may be used up.
+## What happens when the model is fooled?
 
-> **First real score: 55 of 60 decisions right, and no wrong payments,** on made-up invoices.
+An invoice is written by someone outside the company, so it can lie to the AI. The whole design starts from that question.
 
-![An AI model, the reader, turns the PDF into fields. Plain code compares those fields with the PDF. A second AI model, the matcher, finds the order but can't pay. A payment gate in plain code reloads the company's records and checks every rule, then either pays or asks a person.](docs/images/how-it-works.webp)
+<picture>
+<source media="(max-width: 600px)" srcset="docs/images/how-it-works-phone.webp">
+<img src="docs/images/how-it-works.webp" width="100%" alt="An AI model, the reader, turns the PDF into fields. Plain code compares those fields with the PDF. A second AI model, the matcher, finds the order but can't pay. A payment gate in plain code reloads the company's records and checks every rule, then either pays or asks a person.">
+</picture>
 
 ## When an invoice lies
 
@@ -63,7 +73,7 @@ It cost $0.0027 per invoice and typically took 9.3 seconds.
 | Scoring, with wrong payments counted separately | Working |
 | Payment rules | Working |
 | Demo page | [Live on AWS](https://ubyzut2sh2c3kslsv3ww6uzkx40pycol.lambda-url.us-east-2.on.aws) |
-| Small fine-tuned reader, to compare with Claude | Trained, but not used by the agent. It read 42 of the 60 held-out invoices fully right, and Claude read 46. [Results](finetune/README.md#results) |
+| Small fine-tuned reader, to compare with Claude | Trained, but not used by the agent. It read 42 of the 60 held-out invoices fully right, and Claude read 46. [Results](finetune/README.md#round-1-results) |
 
 ## Run it
 

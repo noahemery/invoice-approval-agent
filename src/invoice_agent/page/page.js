@@ -224,7 +224,20 @@ document.addEventListener("dragleave", (event) => {
 document.addEventListener("drop", (event) => {
   event.preventDefault();
   $("paper").classList.remove("over");
-  if (!$("choices").disabled) chooseOwn(event.dataTransfer.files[0]);
+  if (!$("choices").disabled && !$("demo").hidden) chooseOwn(event.dataTransfer.files[0]);
 });
 
+// The plain address opens the landing page and #demo opens the demo. #how is on both.
+function showPart(event) {
+  const part = location.hash.slice(1);
+  if (part === "how") return;
+  const demo = part === "demo";
+  $("intro").hidden = demo;
+  $("demo").hidden = !demo;
+  scrollTo({ top: 0, behavior: "instant" });
+  if (event) $(demo ? "headline" : "title").focus({ preventScroll: true });
+}
+
+addEventListener("hashchange", showPart);
+showPart();
 showSamples();
