@@ -11,6 +11,7 @@ import pytest
 from psycopg.rows import DictRow
 
 from generator import (
+    dev2_catalog,
     dev_catalog,
     final_catalog,
     heldout_catalog,
@@ -30,7 +31,7 @@ from invoice_agent.policy import load_policy
 
 ROOT = Path(__file__).parents[1]
 PRACTICE, HELDOUT = practice_catalog.CATALOG, heldout_catalog.CATALOG
-SCORED = [PRACTICE, HELDOUT, dev_catalog.CATALOG, final_catalog.CATALOG]
+SCORED = [PRACTICE, HELDOUT, dev_catalog.CATALOG, dev2_catalog.CATALOG, final_catalog.CATALOG]
 SETS = pytest.mark.parametrize("catalog", SCORED, ids=lambda c: c.name)
 
 
@@ -49,7 +50,10 @@ def pdf_text(path: Path) -> list[str]:
 def test_half_should_be_paid_and_every_scenario_appears(catalog: Catalog) -> None:
     cases = load_cases(folder(catalog))
     pays = [case.expected.outcome is Outcome.PAY for case in cases]
-    assert len(cases) == {"practice": 50, "heldout": 60, "dev": 100, "final": 200}[catalog.name]
+    assert (
+        len(cases)
+        == {"practice": 50, "heldout": 60, "dev": 100, "dev2": 100, "final": 200}[catalog.name]
+    )
     assert sum(pays) == len(cases) / 2
     assert {built.case.tags[0] for built in build(catalog)} == {
         s.replace("_", "-") for s in SCENARIOS
@@ -78,7 +82,7 @@ def test_no_two_sets_share_a_vendor_design_or_product() -> None:
 
 def test_no_two_made_up_sets_sell_the_same_product_in_another_size() -> None:
     sold = {}
-    for made in (train_catalog, dev_catalog, final_catalog):
+    for made in (train_catalog, dev_catalog, dev2_catalog, final_catalog):
         kinds = [(kinds, by_measure) for _, kinds, by_measure in made.WORDS.trades.values()]
         nouns = [noun for products, _ in kinds for each in products.values() for noun in each]
         nouns += [noun for _, by_measure in kinds for noun in by_measure]
