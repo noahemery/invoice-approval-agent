@@ -2,10 +2,14 @@
 
 import argparse
 
-from generator import heldout_catalog, practice_catalog, review, train_catalog
+from generator import dev_catalog, heldout_catalog, practice_catalog, review, train_catalog
 from generator.files import DATA, start_hand_made, write_set
 
-CATALOGS = {"practice": practice_catalog.CATALOG, "heldout": heldout_catalog.CATALOG}
+CATALOGS = {
+    "practice": practice_catalog.CATALOG,
+    "heldout": heldout_catalog.CATALOG,
+    "dev": dev_catalog.CATALOG,
+}
 
 
 def main() -> None:
@@ -13,6 +17,9 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("practice", help="write data/practice again")
     commands.add_parser("heldout", help="write data/heldout again, with any hand-made invoices")
+    commands.add_parser(
+        "dev", help="write data/dev again, for scoring small models as they improve"
+    )
     train = commands.add_parser("train", help="write a training set to data/train (not committed)")
     train.add_argument("--count", type=int, default=5000)
     train.add_argument("--seed", type=int, default=1)

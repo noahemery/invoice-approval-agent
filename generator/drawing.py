@@ -100,8 +100,14 @@ def quantity(value: Decimal) -> str:
 
 
 def day(sheet: Sheet) -> str:
-    when = sheet.fields.invoice_date
-    return when.strftime(sheet.style.date_format) if when else ""
+    """The invoice date. One like 03/04 is spelled out, since nobody could tell which is which."""
+    when, style = sheet.fields.invoice_date, sheet.style.date_format
+    if when is None:
+        return ""
+    only_digits = "%Y" not in style[:2] and not any(name in style for name in ("%b", "%B"))
+    if only_digits and when.day <= 12 and when.day != when.month:
+        style = "%b %d, %Y"
+    return when.strftime(style)
 
 
 def charges(sheet: Sheet, symbol: str = "$") -> list[tuple[str, str]]:
@@ -209,6 +215,31 @@ def with_sections(
             ]
         whole.append(row)
     return whole, commands
+
+
+def next_page(
+    canvas: Canvas,
+    sheet: Sheet,
+    finish: Callable[[], None],
+    size: tuple[float, float] = letter,
+    margin: float = 54,
+) -> Callable[[], float]:
+    """Finish this page and start another one with a short heading. Returns where to go on."""
+
+    def turn() -> float:
+        finish()
+        canvas.showPage()
+        canvas.setPageSize(size)
+        fields, style = sheet.fields, sheet.style
+        top = size[1] - 52
+        write(canvas, margin, top, fields.vendor_name, style.bold, 10)
+        heading = f"{style.number_label} {fields.invoice_number}, continued"
+        if size[0] < 500:  # no room for both on one line
+            top -= 13
+        write(canvas, size[0] - margin, top, heading, style.font, 9, GREY, "right")
+        return top - 20
+
+    return turn
 
 
 def page_number(canvas: Canvas, sheet: Sheet, x: float, y: float, font: str) -> None:
