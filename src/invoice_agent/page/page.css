@@ -104,6 +104,7 @@ figcaption { margin-top: 0.75rem; color: var(--quiet); font-size: 0.9rem; }
 .outcomes .escalate { color: var(--person); }
 
 /* The demo */
+#demo { scroll-margin-top: 10rem; } /* A link to #demo opens with the top bar showing. */
 .desk { display: grid; grid-template-columns: minmax(0, 1fr) clamp(18rem, 23vw, 21rem); gap: clamp(1.75rem, 2.8vw, 2.5rem); padding-block: 2.25rem 3.5rem; }
 form { display: grid; grid-template-columns: clamp(19rem, 26vw, 23rem) minmax(0, 1fr); gap: clamp(1.75rem, 2.8vw, 2.5rem); align-items: start; }
 .caption { margin-top: 0.3rem; color: var(--quiet); font-size: 0.9rem; }
@@ -259,5 +260,5 @@ footer :focus-visible { outline-color: #fff; }
 }
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
-  #stamp.land, .busy #status::after, .sheet *, .notes li { animation: none; }
+  #stamp.land, .busy #status::after, .sheet i, .sheet .stamp, .notes li { animation: none; }
 }
