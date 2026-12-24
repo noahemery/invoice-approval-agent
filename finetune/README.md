@@ -2,9 +2,9 @@
 
 Trains a small open model, [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-2B), to turn an invoice into the same fields the agent's reader returns. Then it compares that model with Claude on the same invoices.
 
-**Status:** Qwen3.5 2B trained for 6 hours on a set of 5,000 made-up invoices, on a home RTX 3060 Ti.
+**Status:** round 1 is done. Qwen3.5 2B trained for 6 hours on a set of 5,000 made-up invoices, on a home RTX 3060 Ti. Those invoices shared four layouts. Round 2 trains on 600 and has no results yet.
 
-## Results
+## Round 1 results
 
 These are the 60 held-out invoices, with vendors and layouts that aren't in the training set. Each model read them once. An invoice counts only if every field is right.
 
@@ -44,7 +44,19 @@ It is a separate project from the agent because its packages take up about 6 GB.
 
 The 4B figure is [Unsloth's](https://unsloth.ai/docs/zh/mo-xing/qwen3.5/fine-tune.md), for its own training tool. The 2B model used more here than the 5 GB listed there, so expect the same of 4B. On the 8 GB card, the full run asked for 13.9 GB and still finished, probably because Windows lends the GPU some of the computer's own memory. On Linux it might run out instead. The weights alone take 3.5 GB for 2B and 7.8 GB for 4B. Squeezing the 4B model into 8 GB would take 4-bit training, which the same page advises against for Qwen3.5 because it loses too much accuracy.
 
-## Run it
+## Run a whole round
+
+After the setup in step 1 below, one command makes 7,500 training invoices, trains, and scores the result on `data/dev` and `data/practice`:
+
+```sh
+uv run python run_round.py --out runs/second
+```
+
+If it stops, run it again and it carries on from the last full pass over the invoices. A stop during the first pass, about 3.5 hours, starts training over. Everything it prints is also in `runs/second/log.txt`. On an RTX 3060 Ti, expect about 7 hours, going by round 1. It trains for two passes over 7,500 invoices instead of three over 5,000: the same amount of training, on more variety.
+
+`data/final` is for one score per finished model, so the command leaves it alone.
+
+## Run it step by step
 
 You need an NVIDIA GPU, a current driver and [uv](https://docs.astral.sh/uv/). `nvidia-smi` should list the card. The first run downloads the model from Hugging Face, about 5 GB for the 2B one. Allow 20 GB of disk space in total.
 
@@ -99,15 +111,15 @@ You need an NVIDIA GPU, a current driver and [uv](https://docs.astral.sh/uv/). `
 6. Run the final comparison once, when everything else is settled. Opus costs about 40 times as much per token as Haiku.
 
    ```sh
-   uv run python read_claude.py --data ../data/heldout --limit 60 --model claude-opus-5-6 --out runs/opus.jsonl
-   uv run python read_claude.py --data ../data/heldout --limit 60 --out runs/haiku.jsonl
-   uv run python read_local.py --data ../data/heldout --out runs/untrained.jsonl
-   uv run python read_local.py --data ../data/heldout --adapter runs/first --out runs/first.jsonl
-   uv run python compare.py --data ../data/heldout --gpu-dollars-per-hour <price> \
+   uv run python read_claude.py --data ../data/final --limit 200 --model claude-opus-5-6 --out runs/opus.jsonl
+   uv run python read_claude.py --data ../data/final --limit 200 --out runs/haiku.jsonl
+   uv run python read_local.py --data ../data/final --out runs/untrained.jsonl
+   uv run python read_local.py --data ../data/final --adapter runs/first --out runs/first.jsonl
+   uv run python compare.py --data ../data/final --gpu-dollars-per-hour <price> \
        runs/opus.jsonl runs/haiku.jsonl runs/untrained.jsonl runs/first.jsonl
    ```
 
-Make changes using `data/practice`, and run `data/heldout` only for the final number. Practice scores will look a little better than they should, because that set shares its products and layouts with the training set.
+Try changes out on `data/dev`. A model trained on the round 1 invoices scores too well on `data/practice`, because the two shared layouts and products. The current training set shares neither.
 
 ## What the comparison counts
 
