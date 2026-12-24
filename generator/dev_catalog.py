@@ -124,8 +124,8 @@ WORDS = Words(
 )
 
 rng = Random(SEED)
-vendors = [dev_layouts.LAYOUTS[i % len(dev_layouts.LAYOUTS)] for i in range(VENDORS)]
-rng.shuffle(vendors)
+designs = [dev_layouts.LAYOUTS[i % len(dev_layouts.LAYOUTS)] for i in range(VENDORS)]
+rng.shuffle(designs)
 
 CATALOG = Catalog(
     name="dev",
@@ -134,7 +134,7 @@ CATALOG = Catalog(
     first_vendor_id=20_001,
     first_po=52_000,
     trades=trades(WORDS),
-    sellers=sellers(WORDS, vendors, rng),
+    sellers=sellers(WORDS, designs, rng),
     namesakes=[],
     styles=[style(WORDS, rng) for _ in range(VENDORS)],
     # Twice the practice mix, which has every scenario and pays half.

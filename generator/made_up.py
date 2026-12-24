@@ -182,11 +182,11 @@ def sellers(words: Words, layouts: list[Layout], rng: Random) -> list[Seller]:
     names = list(words.trades)
     while len(made) < len(layouts):
         trade = names[len(made) % len(names)]
-        name, printed = _company(words, rng.choice(words.trades[trade][0]), rng)
+        core, name, printed = _company(words, rng.choice(words.trades[trade][0]), rng)
         letters = "".join(word[0] for word in name.split() if word[0].isalpha()).upper()[:3]
-        if name in made:
+        if core in made:  # "Oakbury Paint" and "Oakbury Paint LLC" would be hard to tell apart
             continue
-        made[name] = Seller(
+        made[core] = Seller(
             name=name,
             prints_as=printed,
             trade=trade,
@@ -201,8 +201,8 @@ def sellers(words: Words, layouts: list[Layout], rng: Random) -> list[Seller]:
     return list(made.values())
 
 
-def _company(words: Words, line_of_work: str, rng: Random) -> tuple[str, str]:
-    """A name as the company has it on file, and as the vendor prints it."""
+def _company(words: Words, line_of_work: str, rng: Random) -> tuple[str, str, str]:
+    """A name without its ending, as the company has it on file, and as the vendor prints it."""
     first = rng.choice(words.starts) + rng.choice(words.ends)
     second = rng.choice(words.starts) + rng.choice(words.ends)
     core = rng.choice(
@@ -216,9 +216,10 @@ def _company(words: Words, line_of_work: str, rng: Random) -> tuple[str, str]:
             f"{first}",
         ]
     )
-    name = core + rng.choice(ENDINGS)
+    ending = rng.choice(ENDINGS)
+    name = core if "Company" in core else core + ending
     printed = name if rng.random() < 0.6 else core
-    return name, printed.upper() if rng.random() < 0.2 else printed
+    return core, name, printed.upper() if rng.random() < 0.2 else printed
 
 
 def _address(words: Words, rng: Random) -> str:
