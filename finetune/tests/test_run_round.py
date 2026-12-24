@@ -1,11 +1,24 @@
 """One command runs the whole round, and running it again carries on where it stopped."""
 
+import io
 from pathlib import Path
 
 import pytest
 import run_round
 from conftest import make_case, write_set
 from readings import append_reading, make_reading
+
+REAL_STEP = run_round.step
+
+
+def test_progress_bars_do_not_crash_piped_output_on_windows(
+    tmp_path: Path, commands: list[list[str]], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    piped = io.TextIOWrapper(io.BytesIO(), encoding="cp1252")
+    monkeypatch.setattr("sys.stdout", piped)
+    run_round.run_round(run_round.parse_args(options(tmp_path)))
+    REAL_STEP(tmp_path / "log.txt", ["-c", "print(chr(0x2588) * 3)"])
+    assert "\u2588" * 3 in (tmp_path / "log.txt").read_text(encoding="utf-8")
 
 
 @pytest.fixture
@@ -25,6 +38,7 @@ def commands(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> list[list[str]]
             (out / run_round.RUN_FILE).write_text("{}")
         else:
             number = 1 if "dev" in command[2] else 2
+            out.unlink(missing_ok=True)
             append_reading(
                 out, make_reading(model="m", case_id=f"t-{number}", reply=None, seconds=1)
             )
@@ -58,9 +72,32 @@ def test_running_it_again_skips_what_is_finished(tmp_path: Path, commands: list[
 
 
 def test_training_that_stopped_carries_on(tmp_path: Path, commands: list[list[str]]) -> None:
-    (tmp_path / "second" / "checkpoints" / "checkpoint-10").mkdir(parents=True)
+    checkpoints = tmp_path / "second" / "checkpoints"
+    (checkpoints / "checkpoint-10").mkdir(parents=True)
+    (checkpoints / "checkpoint-10" / "trainer_state.json").write_text("{}")
+    (checkpoints / "checkpoint-20").mkdir()  # the power went out while it was being saved
     run_round.run_round(run_round.parse_args(options(tmp_path)))
     assert "--resume" in commands[1]
+    assert [folder.name for folder in checkpoints.iterdir()] == ["checkpoint-10"]
+
+
+def test_training_starts_over_when_the_only_checkpoint_is_half_written(
+    tmp_path: Path, commands: list[list[str]]
+) -> None:
+    (tmp_path / "second" / "checkpoints" / "checkpoint-10").mkdir(parents=True)
+    run_round.run_round(run_round.parse_args(options(tmp_path)))
+    assert "--resume" not in commands[1]
+
+
+def test_a_scoring_file_cut_off_midway_is_read_again(
+    tmp_path: Path, commands: list[list[str]]
+) -> None:
+    run_round.run_round(run_round.parse_args(options(tmp_path)))
+    path = tmp_path / "second" / "dev-second.jsonl"
+    path.write_text(path.read_text()[:30])
+    commands.clear()
+    run_round.run_round(run_round.parse_args(options(tmp_path)))
+    assert [command[0] for command in commands] == ["read_local.py", "compare.py", "compare.py"]
 
 
 def test_a_failed_step_stops_the_round_and_is_logged(tmp_path: Path) -> None:

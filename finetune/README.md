@@ -52,7 +52,7 @@ After the setup in step 1 below, one command makes 7,500 training invoices, trai
 uv run python run_round.py --out runs/second
 ```
 
-If it stops, run it again and it carries on. Everything it prints is also in `runs/second/log.txt`. On an RTX 3060 Ti, expect about 7 hours, going by round 1. It trains for two passes over 7,500 invoices instead of three over 5,000: the same amount of training, on more variety.
+If it stops, run it again and it carries on from the last full pass over the invoices. A stop during the first pass, about 3.5 hours, starts training over. Everything it prints is also in `runs/second/log.txt`. On an RTX 3060 Ti, expect about 7 hours, going by round 1. It trains for two passes over 7,500 invoices instead of three over 5,000: the same amount of training, on more variety.
 
 `data/final` is for one score per finished model, so the command leaves it alone.
 

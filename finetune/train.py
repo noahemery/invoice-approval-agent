@@ -147,7 +147,8 @@ def train(args: argparse.Namespace) -> None:
     peak_gb = torch.cuda.max_memory_reserved() / 1024**3 if torch.cuda.is_available() else 0.0
     trainer.save_model(str(args.out))
     tokenizer.save_pretrained(str(args.out))
-    (args.out / RUN_FILE).write_text(
+    unfinished = args.out / f"{RUN_FILE}.part"
+    unfinished.write_text(
         json.dumps(
             {
                 "base_model": args.model,
@@ -165,6 +166,7 @@ def train(args: argparse.Namespace) -> None:
         ),
         encoding="utf-8",
     )
+    unfinished.replace(args.out / RUN_FILE)  # so a crash can't leave half a file
     print(f"Saved the adapter to {args.out}")
     print(f"Took {seconds / 60:.1f} minutes and used up to {peak_gb:.1f} GB of GPU memory")
 

@@ -8,7 +8,9 @@ its last full epoch. It never touches data/final or data/heldout.
 
 import argparse
 import ctypes
+import io
 import os
+import shutil
 import subprocess
 import sys
 from datetime import datetime
@@ -28,6 +30,9 @@ def run_round(args: argparse.Namespace) -> None:
     out.mkdir(parents=True, exist_ok=True)
     log = out / "log.txt"
     keep_awake()
+    if isinstance(sys.stdout, io.TextIOWrapper):
+        # Piped output on Windows can't show the characters in progress bars.
+        sys.stdout.reconfigure(errors="replace")
 
     if not (out / RUN_FILE).exists():
         # The generator writes the same invoices every time, so repeating this is safe.
@@ -35,13 +40,15 @@ def run_round(args: argparse.Namespace) -> None:
         step(log, ["-m", "generator", "train", *numbers], HERE.parent)
         train = ["train.py", "--data", str(DATA / "train"), "--out", str(out)]
         train += ["--model", args.model, "--epochs", str(args.epochs)]
-        if any((out / "checkpoints").glob("checkpoint-*")):
+        if usable_checkpoints(out):
             train.append("--resume")
         step(log, train + cpu(args))
 
     models = [("untrained", ["--model", args.model])]
     if (args.before / RUN_FILE).exists():
         models.append((args.before.name, ["--adapter", str(args.before.resolve())]))
+    else:
+        say(log, f"No trained model in {args.before}, so it isn't in the comparison")
     models.append((out.name, ["--adapter", str(out)]))
     readings = [read(log, args, out, "dev", name, options) for name, options in models]
     compare(log, "dev", readings)
@@ -54,10 +61,28 @@ def read(
     log: Path, args: argparse.Namespace, out: Path, dataset: str, name: str, options: list[str]
 ) -> Path:
     path = out / f"{dataset}-{name}.jsonl"
-    if not path.exists() or len(load_readings(path)) != len(load_cases(DATA / dataset)):
+    if not finished(path, dataset):
         command = ["read_local.py", "--data", str(DATA / dataset), "--out", str(path), *options]
         step(log, [*command, "--batch-size", "4", *cpu(args)])
     return path
+
+
+def finished(path: Path, dataset: str) -> bool:
+    try:
+        return len(load_readings(path)) == len(load_cases(DATA / dataset))
+    except (FileNotFoundError, ValueError):  # not started, or cut off in the middle of a line
+        return False
+
+
+def usable_checkpoints(out: Path) -> bool:
+    """Remove half-written checkpoints, which training would try to resume from and fail."""
+    found = False
+    for checkpoint in (out / "checkpoints").glob("checkpoint-*"):
+        if (checkpoint / "trainer_state.json").exists():  # the last file to be written
+            found = True
+        else:
+            shutil.rmtree(checkpoint)
+    return found
 
 
 def compare(log: Path, dataset: str, readings: list[Path]) -> None:
