@@ -19,6 +19,7 @@ aws = ["boto3>=1.45,<2"]
 dev = [
     "cfn-lint>=1.64",
     "mypy>=1.18",
+    "pillow>=12",
     "pytest>=8.4",
     "reportlab>=5.2.0",
     "ruff>=0.14",

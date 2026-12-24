@@ -4,7 +4,9 @@ An AI agent that reads invoice PDFs, matches them to purchase orders and deliver
 
 An invoice is written by someone outside the company, so it can lie to the AI. The design starts from one question: **what happens when the model is fooled?**
 
-> **First real score: 55 of 60 decisions right, and no wrong payments.** Payments are simulated and all the data is made up. The agent isn't deployed yet.
+**[Try the live demo](https://ubyzut2sh2c3kslsv3ww6uzkx40pycol.lambda-url.us-east-2.on.aws)**. Pick a sample invoice and see what the agent decides. The company records are made up and payments are simulated. All visitors share 10 checks a day, so it may be used up.
+
+> **First real score: 55 of 60 decisions right, and no wrong payments,** on made-up invoices.
 
 ![An AI model, the reader, turns the PDF into fields. Plain code compares those fields with the PDF. A second AI model, the matcher, finds the order but can't pay. A payment gate in plain code reloads the company's records and checks every rule, then either pays or asks a person.](docs/images/how-it-works.webp)
 
@@ -60,8 +62,8 @@ It cost $0.0027 per invoice and typically took 9.3 seconds.
 | MCP server, permissions and audit log | Working |
 | Scoring, with wrong payments counted separately | Working |
 | Payment rules | Working |
-| Demo page | Runs locally. AWS setup is written but not deployed. |
-| Small fine-tuned reader, to compare with Claude | Training code is written. No model trained yet. |
+| Demo page | [Live on AWS](https://ubyzut2sh2c3kslsv3ww6uzkx40pycol.lambda-url.us-east-2.on.aws) |
+| Small fine-tuned reader, to compare with Claude | Trained on a home GPU. Not yet tested on the held-out invoices. |
 
 ## Run it
 
@@ -106,4 +108,4 @@ Each part has a 10-minute page on how it works, why it's built that way, and a c
 - [AWS](docs/learn/12-aws.md)
 - [Fine-tuned model](docs/learn/13-fine-tuned-model.md)
 
-**Built with** Python, Claude, MCP, PostgreSQL, Docker and GitHub Actions.
+**Built with** Python, Claude, MCP, PostgreSQL, Docker, AWS Lambda and GitHub Actions.

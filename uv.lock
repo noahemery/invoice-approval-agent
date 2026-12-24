@@ -539,6 +539,7 @@ aws = [
 dev = [
     { name = "cfn-lint" },
     { name = "mypy" },
+    { name = "pillow" },
     { name = "pytest" },
     { name = "reportlab" },
     { name = "ruff" },
@@ -561,6 +562,7 @@ aws = [{ name = "boto3", specifier = ">=1.45,<2" }]
 dev = [
     { name = "cfn-lint", specifier = ">=1.64" },
     { name = "mypy", specifier = ">=1.18" },
+    { name = "pillow", specifier = ">=12" },
     { name = "pytest", specifier = ">=8.4" },
     { name = "reportlab", specifier = ">=5.2.0" },
     { name = "ruff", specifier = ">=0.14" },
