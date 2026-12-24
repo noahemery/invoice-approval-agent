@@ -119,7 +119,7 @@ WORDS = Words(
         ],
         "order": [
             *("PO number", "Purchase order", "PO No", "Your P.O. number", "PO reference"),
-            *("Customer purchase order", "Purch. order", "Ordered under PO"),
+            *("Customer PO number", "Purch. order", "Ordered under PO"),
         ],
         "item": [
             *("Description", "Item", "Product", "Item name", "Merchandise", "Product or service"),

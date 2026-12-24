@@ -8,6 +8,7 @@ The faults are small, because an obvious one tests nothing: one box too many, a
 size that wasn't ordered, two digits swapped in the total.
 """
 
+import re
 from collections.abc import Callable, Collection
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
@@ -995,7 +996,7 @@ def _extras(draft: Draft, plan: Plan) -> Extras:
             half: f"Shipment 2 of 2, packing slip {slip}",
         }
     codes = style.item_codes and all(line.text != line.code for line in lines)
-    word = seller.name.split()[0].lower()
+    word = re.sub(r"'s$|[^\w-]", "", seller.name.split()[0].lower())
     phone = f"555-01{fixed.randint(10, 99)}"
     return Extras(
         references=[(label, values[kind]) for kind, label in style.references],

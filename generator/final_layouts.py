@@ -18,6 +18,7 @@ from generator.drawing import (
     quantity,
     table,
     with_sections,
+    write,
 )
 from generator.flow import Flow
 from generator.shapes import Layout, Sheet
@@ -208,12 +209,12 @@ def bars_and_dashes(canvas: Canvas, sheet: Sheet) -> None:
     """A mainframe report: fixed-width text in boxes drawn with bars and dashes."""
     flow = Flow(canvas, sheet, margin=36)
     fields, extras, style = sheet.fields, sheet.extras, sheet.style
-    wide = 113  # letters across
+    wide = 120  # letters across
 
     def row(text: str = "") -> None:
         if flow.y < 60:
             flow.y = flow.turn()
-        flow.canvas.setFont("Courier", 8)
+        flow.canvas.setFont("Courier", 7.5)
         flow.canvas.setFillColor(black)
         flow.canvas.drawString(36, flow.y, text)
         flow.y -= 11.5
@@ -223,7 +224,7 @@ def bars_and_dashes(canvas: Canvas, sheet: Sheet) -> None:
 
     edge = "+" + "-" * (wide - 2) + "+"
     row(edge)
-    boxed(f"{fields.vendor_name:<77}INVOICE")
+    boxed(f"{fields.vendor_name:<84}INVOICE")
     boxed(sheet.address)
     boxed(extras.contact)
     row(edge)
@@ -236,23 +237,23 @@ def bars_and_dashes(canvas: Canvas, sheet: Sheet) -> None:
     if extras.ship_to:
         boxed(f"SHIP TO  {extras.ship_to[0]}")
         boxed(f"         {extras.ship_to[1]}")
-    line_edge = "+" + "+".join("-" * n for n in (5, 62, 9, 9, 11, 10)) + "+"
+    line_edge = "+" + "+".join("-" * n for n in (5, 69, 9, 9, 11, 10)) + "+"
     row(line_edge)
-    names = f"|{'LN':>4} | {style.item_label.upper():<60} |{'QTY':>8} | {'UM':<7} |"
+    names = f"|{'LN':>4} | {style.item_label.upper():<67} |{'QTY':>8} | {'UM':<7} |"
     row(f"{names}{'PRICE':>10} |{'AMOUNT':>9} |")
     row(line_edge)
     for i, (line, unit) in enumerate(zip(fields.lines, sheet.units, strict=True)):
-        *more, last = wrap(line.description, 60)
+        *more, last = wrap(line.description, 67)
         for text in more:
-            row(f"|{'':>4} | {text:<60} |{'':>8} | {'':<7} |{'':>10} |{'':>9} |")
+            row(f"|{'':>4} | {text:<67} |{'':>8} | {'':<7} |{'':>10} |{'':>9} |")
         row(
-            f"|{i + 1:>4} | {last:<60} |{quantity(line.quantity):>8} | {unit:<7} |"
+            f"|{i + 1:>4} | {last:<67} |{quantity(line.quantity):>8} | {unit:<7} |"
             f"{price(line.unit_price, ''):>10} |{money(line.amount, ''):>9} |"
         )
     row(line_edge)
     for label, value in charges(sheet, ""):
-        row(f"{label.upper():>97}{value:>14}")
-    row(f"{style.total_label.upper():>97}{money(fields.total, sheet.symbol):>14}")
+        row(f"{label.upper():>104}{value:>14}")
+    row(f"{style.total_label.upper():>104}{money(fields.total, sheet.symbol):>14}")
     row()
     row(f"DEPOSIT ACCOUNT: {fields.bank_account or ''}")
     if extras.remit_to:
@@ -344,8 +345,8 @@ def half_page_across(canvas: Canvas, sheet: Sheet) -> None:
     facts = [*flow.main_facts("Date"), *extras.references]
     for i, (label, value) in enumerate(facts):
         x, y = 322 + 134 * (i % 2), flow.y - 12 * (i // 2)
-        flow.text(x, y, label, size=6.5, color=GREY)
-        flow.text(x + 128, y, value, size=flow.fitting(value, 70, 8), align="right")
+        write(canvas, x, y, label, "Helvetica", 6.5, GREY)
+        flow.text(x + 120, y, value, size=flow.fitting(value, 58, 8), align="right")
     ordered = ["Ord."] * bool(extras.ordered)
     rows = [["No.", style.item_label, *ordered, "Shpd.", "U/M", "Price", "Amount"]]
     for i, (line, unit) in enumerate(zip(fields.lines, sheet.units, strict=True)):

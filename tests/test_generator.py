@@ -1,5 +1,6 @@
 import json
 import shutil
+from collections import Counter
 from datetime import date
 from itertools import combinations
 from pathlib import Path
@@ -22,7 +23,7 @@ from generator.files import missing_from_pdf, start_hand_made, write_set
 from generator.practice_layouts import LAYOUTS
 from generator.review import write_page
 from generator.shapes import Catalog, Sheet, Style
-from invoice_agent.cases import load_cases, load_records
+from invoice_agent.cases import Case, load_cases, load_records
 from invoice_agent.models import Outcome
 from invoice_agent.page_check import check_page
 from invoice_agent.policy import load_policy
@@ -73,6 +74,39 @@ def test_no_two_sets_share_a_vendor_design_or_product() -> None:
     every = [*SCORED, train_catalog.catalog(count=10, seed=1)]
     for one, other in combinations(every, 2):
         assert not parts(one) & parts(other), (one.name, other.name)
+
+
+def test_no_two_made_up_sets_sell_the_same_product_in_another_size() -> None:
+    sold = {}
+    for made in (train_catalog, dev_catalog, final_catalog):
+        kinds = [(kinds, by_measure) for _, kinds, by_measure in made.WORDS.trades.values()]
+        nouns = [noun for products, _ in kinds for each in products.values() for noun in each]
+        nouns += [noun for _, by_measure in kinds for noun in by_measure]
+        sold[made] = {noun.casefold() for noun in nouns}
+    for one, other in combinations(sold, 2):
+        assert not sold[one] & sold[other]
+
+
+def punctuation(cases: list[Case]) -> Counter[str]:
+    """In how many invoices each character that isn't a letter or digit has to be copied."""
+    found: Counter[str] = Counter()
+    for case in cases:
+        truth = case.truth
+        texts = [truth.vendor_name, truth.invoice_number, truth.po_number, truth.bank_account]
+        texts += [line.description for line in truth.lines]
+        found.update({c for text in texts if text for c in text if not c.isalnum()})
+    return found
+
+
+def test_training_uses_every_character_that_practice_and_development_need() -> None:
+    """A model that never saw an inch mark in training doesn't know to write it as \\" in JSON."""
+    count = 600
+    train = punctuation([built.case for built in build(train_catalog.catalog(count, seed=1))])
+    needed = punctuation(load_cases(folder(PRACTICE)) + load_cases(folder(dev_catalog.CATALOG)))
+    rare = {character for character in needed if train[character] < count / 100}
+    assert not rare
+    assert 0.15 <= train['"'] / count <= 0.30
+    assert needed['"'] and needed["#"] and needed["'"]
 
 
 def test_training_has_hundreds_of_vendors_that_each_have_their_own_design() -> None:

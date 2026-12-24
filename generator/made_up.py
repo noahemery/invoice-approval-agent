@@ -1,7 +1,10 @@
 """Makes up vendors and products in any number, from word lists that each set keeps to itself."""
 
+import re
+from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from decimal import Decimal
+from itertools import cycle
 from random import Random
 
 from generator.shapes import Item, Layout, Seller, Style
@@ -59,6 +62,28 @@ DETAILS = ["with mounting hardware", "replacement", "made to order", "contractor
 BY_MEASURE = {"ft": "per foot", "lb": "per pound", "hr": "per hour", "yd": "per yard"}
 
 
+# Said about any product. These also bring in characters that real catalogs use, because a model
+# only learns to copy the ones it is trained on.
+REMARKS = [
+    *("30% recycled", "w/ label", "TrueFit™", "SureGrip®", "heat-resistant"),
+    *("grade A+", "rated 140°F", "maker's seconds", "#2 finish", "color: assorted"),
+    *("new & unused", "customer's logo"),
+]
+
+
+def with_marks(text: str) -> str:
+    """Write sizes with marks: "24 x 36 in" becomes 24" x 36", and "no. 8" becomes #8."""
+    text = re.sub(r"(\d\S*)( x )(\S+) (in|ft)\b", r"\1 \4\2\3 \4", text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<=\d) in\b", '"', text, flags=re.IGNORECASE)
+    text = re.sub(r"(?<=\d) ft\b", "'", text, flags=re.IGNORECASE)
+    return re.sub(r"\bno\. (?=\d)", "#", text, flags=re.IGNORECASE)
+
+
+def with_inch(text: str) -> str:
+    """Write sizes the way some shops do: "1/2 in" becomes "1/2-inch"."""
+    return re.sub(r"(?<=\d) in\b", "-inch", text, flags=re.IGNORECASE)
+
+
 def terse(text: str) -> str:
     """Shorten words the way old inventory systems do: "Pipe clamp" becomes "PP CLMP"."""
     words = []
@@ -68,7 +93,9 @@ def terse(text: str) -> str:
     return " ".join(words).upper()
 
 
-def stock(name: str, products: dict[str, list[str]], per_measure: dict[str, str]) -> list[Item]:
+def stock(
+    name: str, products: dict[str, list[str]], per_measure: dict[str, str], remarks: Iterator[str]
+) -> list[Item]:
     """Two to four sizes or colors of each product. `per_measure` adds ones sold by the hour,
     foot or pound."""
     rng = Random(f"stock-{name}")
@@ -77,7 +104,7 @@ def stock(name: str, products: dict[str, list[str]], per_measure: dict[str, str]
         each
         for kind, nouns in products.items()
         for i, noun in enumerate(nouns)
-        for each in _sizes(noun, kind, code, rng, in_packs=i == 0)
+        for each in _sizes(noun, kind, code, rng, remarks, in_packs=i == 0)
     ]
     for noun, unit in per_measure.items():
         price = Decimal(rng.randint(150, 9500)) / 100
@@ -104,13 +131,19 @@ def _code(pattern: str, noun: str, rng: Random) -> str:
     return pattern.format(letters=letters, a=a, b=b, n=n)
 
 
-def _sizes(noun: str, kind: str, code: str, rng: Random, in_packs: bool) -> list[Item]:
+def _sizes(
+    noun: str, kind: str, code: str, rng: Random, remarks: Iterator[str], in_packs: bool
+) -> list[Item]:
     """`in_packs` makes sure a trade has something to confuse with a single piece."""
     sizes, finishes, packs, (cheapest, dearest) = KINDS[kind]
     unit, pack = rng.choice([p for p in packs if p[1] > 1 or not in_packs] or packs)
     packed = {"dozen": ", dozen"}.get(unit, f", {unit} of {pack}") if pack > 1 else ""
     short = f" {pack}/{unit[:2].upper()}" if pack > 1 else ""
     detail = f", {rng.choice(DETAILS)}" if kind in ("part", "metal") and rng.random() < 0.3 else ""
+    if not detail and rng.random() < 0.18:
+        detail = f", {next(remarks)}"
+    ways: list[Callable[[str], str]] = [str, with_marks, with_inch]
+    write = rng.choices(ways, [70, 15, 15])[0]
     # Things sold by the pack are the cheaper ones.
     one = cheapest * (dearest / cheapest) ** (rng.random() / (3 if pack > 1 else 1))
     price = Decimal(round(one * 100 / (4 if pack > 1 else 1))) / 100 * pack
@@ -131,8 +164,8 @@ def _sizes(noun: str, kind: str, code: str, rng: Random, in_packs: bool) -> list
         items.append(
             Item(
                 order=f"{noun}, {size}, {finish}{packed}",
-                close=close[0].upper() + close[1:],
-                far=f"{terse(noun)} {terse(size)} {terse(finish)}{short}",
+                close=write(close[0].upper() + close[1:]),
+                far=write(f"{terse(noun)} {terse(size)} {terse(finish)}{short}"),
                 unit=unit,
                 price=price,
                 quantities=(low, high, step),
@@ -162,13 +195,14 @@ class Words:
 
 
 def trades(words: Words) -> dict[str, list[Item]]:
+    remarks = cycle(REMARKS)  # taken in turn, so that every one gets used
     return {
-        name: stock(name, products, by_measure)
+        name: stock(name, products, by_measure, remarks)
         for name, (_, products, by_measure) in words.trades.items()
     }
 
 
-ENDINGS = ["", "", " Inc", " LLC", " Co.", " Company", " Ltd", " Corp."]
+ENDINGS = ["", "", " Inc", ", Inc.", " LLC", ", LLC", " Co.", " Company", " Ltd", " Corp."]
 NUMBERING = [
     *("INV-{n}", "{n}", "INV{n}", "26-{n}", "{n}/26", "I.{n}", "NO-{n}", "{n}-A", "{n:08d}"),
     *("{letters}{n}", "{letters}-{n}", "{letters}/{n}", "INV-2026-{n}", "SI-{n:07d}", "{n}-01"),
@@ -213,6 +247,8 @@ def _company(words: Words, line_of_work: str, rng: Random) -> tuple[str, str, st
             f"{first} Brothers {line_of_work}",
             f"{first} {line_of_work} of {second}",
             f"{first} & Sons",
+            f"{first}'s {line_of_work}",
+            f"{first}-{second} {line_of_work}",
             f"{first}",
         ]
     )
