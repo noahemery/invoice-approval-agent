@@ -87,7 +87,7 @@ Answer each one yourself before you open it.
 
 <details><summary>How do you know the test answers are right?</summary>
 
-Each invoice starts out correct and gets one known fault, so the answer is decided before any rule runs. A separate check of the arithmetic agreed with every answer. A check by hand of the 60 held-out ones is still to do.
+Each invoice starts out correct and gets one known fault, so the answer is decided before any rule runs. A separate check of the arithmetic agreed with every answer. The project's owner also reviewed the 60 held-out ones and agreed with each after seeing its stored answer. That is weaker than an independent check.
 </details>
 
 <details><summary>Isn't made-up data too easy?</summary>

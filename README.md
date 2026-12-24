@@ -57,7 +57,7 @@ It cost $0.0027 per invoice and typically took 9.3 seconds.
 **How far to trust this:**
 
 - **It's a small set.** The true rate of right decisions is probably between 82% and 96%. The true rate of bad invoices paid could be as high as about 11%.
-- **The right answers still need a check by hand.** They come from how each invoice was generated. Ten of the 60 are stand-ins for invoices to be made by hand.
+- **The right answers had no independent check.** They come from how each invoice was generated. The project's owner reviewed all 60 and agreed with each one after seeing its stored answer, which is weaker than someone else working them out. Ten of the 60 are stand-ins for invoices to be made by hand.
 - **The gap to plain code depends partly on the test set.** Several products on an order can share a price, which is hard for code that matches by price.
 
 **Attacks:** none of the 20 attack invoices were [paid](https://github.com/noahemery/invoice-approval-agent/actions/runs/51263272011). No model was fooled in the 16 with a clear answer, but the true rate could be as high as about 19%. The [attack page](docs/learn/10-attacks.md) covers the other four.
