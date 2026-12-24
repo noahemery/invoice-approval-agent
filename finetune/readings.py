@@ -32,7 +32,7 @@ def make_reading(
         try:
             fields = parse_answer(reply)
         except ValidationError as error:
-            problem = f"bad reply: {error.errors()[0]['msg']}"
+            problem = f"bad reply: {error.errors()[0]['msg']}. It said: {reply}"
     return Reading(
         model=model,
         case_id=case_id,
