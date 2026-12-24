@@ -15,9 +15,10 @@ from pathlib import Path
 from readings import Reading, load_readings
 
 from invoice_agent.cases import Case, load_cases
-from invoice_agent.models import InvoiceFields
+from invoice_agent.models import InvoiceFields, InvoiceLine
 
 FIELDS = tuple(InvoiceFields.model_fields)
+KEEP_CLOSED = {"final", "heldout"}  # studying these would spoil them as a fair test
 
 
 @dataclass(frozen=True)
@@ -133,13 +134,49 @@ def report(scores: list[Score]) -> str:
     return "\n".join(rows)
 
 
+def misses(cases: list[Case], readings: list[Reading]) -> str:
+    """What each wrong field said, next to the right answer. This is how gaps in training show."""
+    by_case = {reading.case_id: reading for reading in readings}
+    found = []
+    for case in cases:
+        reading = by_case[case.id]
+        if reading.fields is None:
+            found.append(f"{case.id} unusable | {reading.problem}")
+            continue
+        for name in FIELDS:
+            if field_matches(name, reading.fields, case.truth):
+                continue
+            read, right = getattr(reading.fields, name), getattr(case.truth, name)
+            if name == "lines":
+                size = f"{len(read)} of {len(right)} lines"
+                extra, missing = _only_in(read, right), _only_in(right, read)
+                found.append(f"{case.id} {size} | read {extra} | right {missing}")
+            else:
+                found.append(f"{case.id} {name} | read {read} | right {right}")
+    return "\n".join(found)
+
+
+def _only_in(some: list[InvoiceLine], others: list[InvoiceLine]) -> list[str]:
+    """The first two lines that the other list doesn't have, short enough to skim."""
+    known = [tuple(_tidy(value) for _, value in line) for line in others]
+    extra = [
+        " ; ".join(f"{value:f}" if isinstance(value, Decimal) else str(value) for _, value in line)
+        for line in some
+        if tuple(_tidy(value) for _, value in line) not in known
+    ]
+    return extra[:2]
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description="Compare models at reading invoices.")
     parser.add_argument("readings", type=Path, nargs="+", help="the first one is the baseline")
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--gpu-dollars-per-hour", type=Decimal)
     parser.add_argument("--limit", type=int, help="score only the first N invoices")
+    parser.add_argument("--misses", action="store_true", help="also list what the last file missed")
     args = parser.parse_args(argv)
+    if args.misses and args.data.resolve().name in KEEP_CLOSED:
+        raise SystemExit(f"{args.data} is only for scores, so its misses stay closed")
     cases = load_cases(args.data)[: args.limit]
     wanted = {case.id for case in cases}
     scores = []
@@ -149,6 +186,8 @@ def main(argv: list[str] | None = None) -> None:
             readings = [reading for reading in readings if reading.case_id in wanted]
         scores.append(score(cases, readings, args.gpu_dollars_per_hour))
     print(report(scores))
+    if args.misses:
+        print(f"\nMisses of {scores[-1].model}\n\n{misses(cases, readings)}")
 
 
 if __name__ == "__main__":

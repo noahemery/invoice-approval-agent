@@ -2,7 +2,7 @@
 
 Trains a small open model, [Qwen3.5](https://huggingface.co/Qwen/Qwen3.5-2B), to turn an invoice into the same fields the agent's reader returns. Then it compares that model with Claude on the same invoices.
 
-**Status:** round 1 is done. Qwen3.5 2B trained for 6 hours on a set of 5,000 made-up invoices, on a home RTX 3060 Ti. Those invoices shared four layouts. Round 2 trains on 600 and has no results yet.
+**Status:** round 1 is done. Qwen3.5 2B trained for 6 hours on a set of 5,000 made-up invoices, on a home RTX 3060 Ti. Those invoices shared four layouts. Round 2 trained on 600 and does better on new ones, but isn't finished.
 
 ## Round 1 results
 
@@ -35,6 +35,22 @@ The GPU figure assumes it's busy all the time. One that sits idle costs more per
 
 It is a separate project from the agent because its packages take up about 6 GB.
 
+## Round 2: more layouts
+
+Round 1 dropped on layouts it hadn't seen, so round 2 trained on 7,500 invoices with 600 layouts, for 8 hours. These are the 100 invoices in `data/dev`, whose layouts neither round trained on.
+
+| Model | Every field right | Likely range |
+| --- | --- | --- |
+| Qwen3.5 2B before training | 52 of 100 | 42% to 62% |
+| Round 1, 4 layouts | 44 of 100 | 35% to 54% |
+| **Round 2, 600 layouts** | **69 of 100** | 59% to 77% |
+
+On the 50 practice invoices, which are also new to round 2, it got 32. Of its misses there, 11 were broken replies, all on invoices with an inch mark such as `1/2"`. Its training set had none, so it never learned to write one in JSON.
+
+Most of the other misses on `data/dev` came from two more things training didn't have: products spread over two rows, and order numbers under a label such as "Against your order". Those are gaps in the examples, so round 3 fixes the examples.
+
+These scores guide the work and aren't the model's accuracy. That will come from `data/final`, once, when a round is good enough.
+
 ## Which model for which GPU
 
 | GPU memory | Model | Why |
@@ -49,10 +65,10 @@ The 4B figure is [Unsloth's](https://unsloth.ai/docs/zh/mo-xing/qwen3.5/fine-tun
 After the setup in step 1 below, one command makes 7,500 training invoices, trains, and scores the result on `data/dev` and `data/practice`:
 
 ```sh
-uv run python run_round.py --out runs/second
+uv run python run_round.py --out runs/third
 ```
 
-If it stops, run it again and it carries on from the last full pass over the invoices. A stop during the first pass, about 3.5 hours, starts training over. Everything it prints is also in `runs/second/log.txt`. On an RTX 3060 Ti, expect about 7 hours, going by round 1. It trains for two passes over 7,500 invoices instead of three over 5,000: the same amount of training, on more variety.
+If it stops, run it again and it carries on from the last quarter it finished. Everything it prints is also in `runs/third/log.txt`, with a list of what the new model got wrong. On an RTX 3060 Ti, expect about 5 hours, going by round 2. It passes over the invoices once, because round 2 had mostly stopped improving a third of the way through its first pass.
 
 `data/final` is for one score per finished model, so the command leaves it alone.
 

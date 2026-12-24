@@ -21,6 +21,8 @@ It trains a small open model to do one job: copy the fields off an invoice. It l
 
 Training taught the model a real skill, because it also improved on invoices unlike the ones it studied. It improved much less there, though. All 5,000 training invoices share four layouts, which is the likely reason. The practice score alone would have hidden this.
 
+Round 2 tested that reason. It trained on 600 layouts, and on 100 invoices with new layouts it got 69 fully right, against 44 for round 1 and 52 for the untrained model. Reading its misses showed what was still absent from the training set, such as inch marks and products spread over two rows. [The full story](../../finetune/README.md#round-2-more-layouts) is in the fine-tuning README.
+
 ## Why it's built this way
 
 - **LoRA instead of training the whole model.** The original weights stay frozen, and training adjusts small extra matrices beside them. That takes far less memory, and the result is a small file. Full training can change more, but copying fields is a narrow job.
@@ -41,7 +43,7 @@ For each chosen weight matrix, it learns two thin matrices whose product is adde
 
 <details><summary>Your model got 98% in practice and 70% on the held-out set. What happened, and what would you do?</summary>
 
-The practice invoices share their layouts with the training set, so 98% mostly measures familiar pages. The held-out 70% is the honest number. My best guess is that four layouts are too few, so I'd train on many more and check progress on a separate set with unseen layouts. I'd use a new final test set, because choosing changes based on the old one would make its score too kind. Training longer on the same four layouts probably wouldn't help.
+The practice invoices share their layouts with the training set, so 98% mostly measures familiar pages. The held-out 70% is the honest number. Four layouts were too few. I trained again on 600 and checked on a separate set with unseen layouts, where it rose from 44% to 69%. Then I read the misses to see what training still lacked. The final score needs a new test set, because choosing changes based on the old one would make its score too kind. Training longer on the same four layouts probably wouldn't help.
 </details>
 
 <details><summary>How would you know the model learned to read instead of memorizing?</summary>

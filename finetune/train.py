@@ -130,9 +130,11 @@ def train(args: argparse.Namespace) -> None:
             gradient_accumulation_steps=args.accumulate,
             max_length=None,  # lengths were checked above
             bf16=pick_dtype() is torch.bfloat16,
-            # Keep the epoch that did best on the vendors held back.
-            eval_strategy="epoch",
-            save_strategy="epoch",
+            # Keep the version that did best on the vendors held back.
+            eval_strategy="steps",
+            save_strategy="steps",
+            eval_steps=0.25,  # after each quarter of the run
+            save_steps=0.25,
             save_total_limit=2,
             load_best_model_at_end=True,
             metric_for_best_model="eval_loss",

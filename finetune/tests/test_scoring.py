@@ -71,6 +71,35 @@ def test_an_unusable_reply_is_a_miss_and_not_a_crash(reply: str) -> None:
     assert result.problem
 
 
+def test_the_misses_show_what_was_read_next_to_the_answer(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cases = [make_case(number, "Birch & Co") for number in (1, 2, 3)]
+    folder = write_set(tmp_path / "set", cases)
+    line = cases[1].truth.lines[0].model_copy(update={"quantity": Decimal("9")})
+    wrong = cases[1].truth.model_copy(update={"po_number": None, "lines": [line]})
+    readings = [
+        reading("t-1", cases[0].truth),
+        reading("t-2", wrong),
+        make_reading(model="opus", case_id="t-3", reply='{"a": 1/2" bolt}', seconds=1),
+    ]
+    path = tmp_path / "readings.jsonl"
+    path.write_text("".join(item.model_dump_json() + "\n" for item in readings))
+    main(["--data", str(folder), "--misses", str(path)])
+    listed = capsys.readouterr().out.split("Misses of opus")[1]
+    assert "t-1" not in listed
+    assert "t-2 po_number | read None | right PO-2" in listed
+    assert "Hex bolts ; 9 ; 2.5000 ; 5.00" in listed
+    assert '1/2" bolt' in listed
+
+
+@pytest.mark.parametrize("name", ["final", "heldout"])
+def test_the_final_sets_never_show_their_misses(tmp_path: Path, name: str) -> None:
+    folder = write_set(tmp_path / name, [make_case(1, "Birch & Co")])
+    with pytest.raises(SystemExit, match="stay closed"):
+        main(["--data", str(folder), "--misses", str(tmp_path / "x.jsonl")])
+
+
 def test_one_wrong_field_makes_the_invoice_wrong() -> None:
     cases = [make_case(n, "Birch & Co") for n in (1, 2, 3)]
     wrong_date = cases[1].truth.model_copy(update={"invoice_date": date(2026, 1, 1)})

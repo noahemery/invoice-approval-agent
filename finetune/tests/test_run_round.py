@@ -100,6 +100,11 @@ def test_a_scoring_file_cut_off_midway_is_read_again(
     assert [command[0] for command in commands] == ["read_local.py", "compare.py", "compare.py"]
 
 
+def test_the_misses_are_logged(tmp_path: Path, commands: list[list[str]]) -> None:
+    run_round.run_round(run_round.parse_args(options(tmp_path)))
+    assert all("--misses" in command for command in commands if command[0] == "compare.py")
+
+
 def test_a_failed_step_stops_the_round_and_is_logged(tmp_path: Path) -> None:
     log = tmp_path / "log.txt"
     with pytest.raises(SystemExit):
