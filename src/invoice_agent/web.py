@@ -53,6 +53,37 @@ REASON_TEXT: dict[Reason, str] = {
     Reason.RULES_NOT_WRITTEN: "The payment rules aren't written yet, so everything escalates.",
 }
 
+# The gate's rules in the groups the page lists. The page's own words for them are in index.html.
+CHECKS: dict[str, set[Reason]] = {
+    "vendor": {
+        Reason.VENDOR_UNKNOWN,
+        Reason.VENDOR_NOT_APPROVED,
+        Reason.BANK_DETAILS_MISMATCH,
+    },
+    "order": {
+        Reason.PO_NOT_FOUND,
+        Reason.PO_CLOSED,
+        Reason.PO_VENDOR_MISMATCH,
+        Reason.PO_NUMBER_MISMATCH,
+    },
+    "lines": {Reason.LINE_NOT_MATCHED, Reason.PRICE_OVER_TOLERANCE},
+    "goods": {Reason.QUANTITY_OVER_ORDERED, Reason.QUANTITY_OVER_RECEIVED},
+    "totals": {Reason.TOTALS_DO_NOT_ADD_UP},
+    "limits": {
+        Reason.CURRENCY_NOT_SUPPORTED,
+        Reason.EXTRA_CHARGES_OVER_CAP,
+        Reason.OVER_LIMIT,
+    },
+    "duplicate": {Reason.DUPLICATE_INVOICE},
+    "matcher": {Reason.MATCHER_CONCERN},
+}
+# Some rules can't be checked, or only in part, once another has failed.
+UNCHECKED_AFTER: dict[Reason, set[str]] = {
+    Reason.VENDOR_UNKNOWN: {"order", "duplicate"},
+    Reason.PO_NOT_FOUND: {"lines", "goods", "limits"},
+    Reason.LINE_NOT_MATCHED: {"goods"},
+}
+
 HEADERS = {
     "content-security-policy": "default-src 'self'; frame-ancestors 'none'; base-uri 'none'",
     "x-content-type-options": "nosniff",
@@ -101,10 +132,22 @@ def claim_upload(database_url: str, limit: int) -> bool:
     return claimed is not None
 
 
+def check_results(reasons: list[Reason]) -> dict[str, str]:
+    """How each group of rules went. Empty when the invoice was stopped before the gate."""
+    if not set(reasons) <= set().union(*CHECKS.values()):
+        return {}
+    unchecked = set().union(*(UNCHECKED_AFTER.get(reason, set()) for reason in reasons))
+    return {
+        name: "failed" if group & set(reasons) else "unchecked" if name in unchecked else "passed"
+        for name, group in CHECKS.items()
+    }
+
+
 def describe(result: PipelineResult) -> dict[str, object]:
     return {
         "outcome": result.decision.outcome,
         "reasons": [REASON_TEXT[reason] for reason in result.decision.reasons],
+        "checks": check_results(result.decision.reasons),
         "fields": result.fields and result.fields.model_dump(mode="json"),
         "explanation": result.proposal and result.proposal.explanation,
         "concerns": result.proposal.concerns if result.proposal else [],
@@ -137,8 +180,7 @@ async def upload(request: Request) -> Response:
 
 async def samples(request: Request) -> Response:
     """The sample invoices to offer. None when the practice set isn't in the image."""
-    offered = demo.SAMPLES if demo.PRACTICE.exists() else {}
-    return JSONResponse([{"id": id, "label": label} for id, label in offered.items()])
+    return JSONResponse(demo.sample_list() if demo.PRACTICE.exists() else [])
 
 
 async def sample_pdf(request: Request) -> Response:
