@@ -2,13 +2,13 @@
 
 ## What it does
 
-It sets up the database, the data shapes every part shares, and the list of who may use which tool. It also adds the automatic checks that run on every pull request. No AI runs yet, and every invoice escalates because the payment rules don't exist.
+It sets up the database, the data shapes every part shares, and the list of who may use which tool. It also adds the automatic checks that run on every pull request.
 
 ## Follow one example
 
 1. Start in `models.py` and read `InvoiceFields`. That is what the reader will return.
 2. Read `GateFacts`. It puts the invoice next to the real order, receipt and vendor.
-3. Open `gate.py`. `decide()` takes those facts and returns a `Decision`. Today it always escalates.
+3. Open `gate.py`. `decide()` takes those facts and returns a `Decision`: pay, or escalate with reasons.
 4. In `schema.sql`, find `payments`. The `one_payment_per_invoice` index below it is what stops a retry from paying twice. It compares numbers through `invoice_key`, so `INV-1` and `inv-1 ` count as the same invoice.
 
 ## Why it's built this way
@@ -21,11 +21,13 @@ It sets up the database, the data shapes every part shares, and the list of who 
 
 In `schema.sql`, find the `one_payment_per_invoice` index and change `invoice_key(invoice_number)` to `invoice_number`. Start a fresh database with `docker compose down -v && docker compose up -d db`, then run the tests. `test_the_same_invoice_cannot_be_paid_twice` should fail for every spelling except the exact copy. Change it back and reset the database again.
 
-## Interview questions
+## Check your understanding
 
-<details><summary>Why does the gate start by escalating everything?</summary>
+Answer each one yourself before you open it.
 
-The safe default is to do nothing with money. If a rule is missing or something breaks, a person looks at the invoice. That is called failing closed.
+<details><summary>What should happen when a rule is missing or something breaks?</summary>
+
+The safe default is to do nothing with money, so a person looks at the invoice. That is called failing closed.
 </details>
 
 <details><summary>How do you know the audit log wasn't changed?</summary>

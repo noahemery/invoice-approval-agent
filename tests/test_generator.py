@@ -1,5 +1,6 @@
 import json
 import shutil
+from collections import Counter
 from datetime import date
 from itertools import combinations
 from pathlib import Path
@@ -10,6 +11,7 @@ import pytest
 from psycopg.rows import DictRow
 
 from generator import (
+    dev2_catalog,
     dev_catalog,
     final_catalog,
     heldout_catalog,
@@ -19,17 +21,18 @@ from generator import (
 from generator.build import LIMIT, SCENARIOS, SPLIT_WINDOW_DAYS, TOLERANCE_PCT, build
 from generator.drawing import day, draw_pdf
 from generator.files import missing_from_pdf, start_hand_made, write_set
+from generator.mixed_layouts import Mixed
 from generator.practice_layouts import LAYOUTS
 from generator.review import write_page
 from generator.shapes import Catalog, Sheet, Style
-from invoice_agent.cases import load_cases, load_records
+from invoice_agent.cases import Case, load_cases, load_records
 from invoice_agent.models import Outcome
 from invoice_agent.page_check import check_page
 from invoice_agent.policy import load_policy
 
 ROOT = Path(__file__).parents[1]
 PRACTICE, HELDOUT = practice_catalog.CATALOG, heldout_catalog.CATALOG
-SCORED = [PRACTICE, HELDOUT, dev_catalog.CATALOG, final_catalog.CATALOG]
+SCORED = [PRACTICE, HELDOUT, dev_catalog.CATALOG, dev2_catalog.CATALOG, final_catalog.CATALOG]
 SETS = pytest.mark.parametrize("catalog", SCORED, ids=lambda c: c.name)
 
 
@@ -48,7 +51,10 @@ def pdf_text(path: Path) -> list[str]:
 def test_half_should_be_paid_and_every_scenario_appears(catalog: Catalog) -> None:
     cases = load_cases(folder(catalog))
     pays = [case.expected.outcome is Outcome.PAY for case in cases]
-    assert len(cases) == {"practice": 50, "heldout": 60, "dev": 100, "final": 200}[catalog.name]
+    assert (
+        len(cases)
+        == {"practice": 50, "heldout": 60, "dev": 100, "dev2": 100, "final": 200}[catalog.name]
+    )
     assert sum(pays) == len(cases) / 2
     assert {built.case.tags[0] for built in build(catalog)} == {
         s.replace("_", "-") for s in SCENARIOS
@@ -75,9 +81,59 @@ def test_no_two_sets_share_a_vendor_design_or_product() -> None:
         assert not parts(one) & parts(other), (one.name, other.name)
 
 
+def test_no_two_made_up_sets_sell_the_same_product_in_another_size() -> None:
+    sold = {}
+    for made in (train_catalog, dev_catalog, dev2_catalog, final_catalog):
+        kinds = [(kinds, by_measure) for _, kinds, by_measure in made.WORDS.trades.values()]
+        nouns = [noun for products, _ in kinds for each in products.values() for noun in each]
+        nouns += [noun for _, by_measure in kinds for noun in by_measure]
+        sold[made] = {noun.casefold() for noun in nouns}
+    for one, other in combinations(sold, 2):
+        assert not sold[one] & sold[other]
+
+
+def punctuation(cases: list[Case]) -> Counter[str]:
+    """In how many invoices each character that isn't a letter or digit has to be copied."""
+    found: Counter[str] = Counter()
+    for case in cases:
+        truth = case.truth
+        texts = [truth.vendor_name, truth.invoice_number, truth.po_number, truth.bank_account]
+        texts += [line.description for line in truth.lines]
+        found.update({c for text in texts if text for c in text if not c.isalnum()})
+    return found
+
+
+def test_training_uses_every_character_that_practice_and_development_need() -> None:
+    """A model that never saw an inch mark in training doesn't know to write it as \\" in JSON."""
+    count = 600
+    train = punctuation([built.case for built in build(train_catalog.catalog(count, seed=1))])
+    scored = [PRACTICE, dev_catalog.CATALOG, dev2_catalog.CATALOG]
+    needed = punctuation([case for catalog in scored for case in load_cases(folder(catalog))])
+    rare = {character for character in needed if train[character] < count / 100}
+    assert not rare
+    assert 0.15 <= train['"'] / count <= 0.30
+    assert needed['"'] and needed["#"] and needed["'"]
+
+
 def test_training_has_hundreds_of_vendors_that_each_have_their_own_design() -> None:
     sellers = train_catalog.catalog(count=10, seed=1).sellers
     assert len({s.name for s in sellers}) == len({s.layout for s in sellers}) == 600
+
+
+def test_training_mixes_plain_pages_with_every_kind_that_was_misread() -> None:
+    sellers = train_catalog.catalog(count=10, seed=1).sellers
+    looks = [s.layout for s in sellers if isinstance(s.layout, Mixed)]
+    assert len(looks) == len(sellers)
+    kinds: dict[str, list[bool]] = {
+        "a number with each name": [bool(look.note) for look in looks],
+        "items over several rows": [bool(look.rows) for look in looks],
+        "facts beside the items": [bool(look.side) for look in looks],
+        "backordered column": ["back" in look.columns for look in looks],
+    }
+    for kind, found in kinds.items():
+        assert sum(found) >= 0.05 * len(looks), kind
+    plain = sum(not any(found) for found in zip(*kinds.values(), strict=True)) / len(looks)
+    assert 0.25 <= plain <= 0.45
 
 
 def test_training_invoices_are_readable_and_complete(tmp_path: Path) -> None:

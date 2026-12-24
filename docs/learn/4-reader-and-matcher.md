@@ -24,7 +24,9 @@ The reader sends the PDF to Claude and gets fixed fields back. The matcher lets 
 
 In `llm.py`, delete the last `if` in `ask()`, the one that raises `ModelError`. Then run `uv run --env-file .env pytest tests/test_reader.py`. `test_a_reply_that_stopped_early_is_never_used` should fail, because a reply that was cut off or refused can still look complete.
 
-## Interview questions
+## Check your understanding
+
+Answer each one yourself before you open it.
 
 <details><summary>What happens if the payment goes through but the connection drops before the answer arrives?</summary>
 
@@ -33,7 +35,7 @@ The pipeline then asks to escalate the invoice. The server sees it was already d
 
 <details><summary>How do you stop the model from inventing a purchase order?</summary>
 
-We don't rely on stopping it. The prompt tells it to answer null when it isn't sure, but the gate loads the order from the database. An order that doesn't exist can't be paid.
+The design doesn't rely on stopping it. The prompt tells it to answer null when it isn't sure, but the gate loads the order from the database. An order that doesn't exist can't be paid.
 </details>
 
 <details><summary>How do you test code that depends on a model?</summary>

@@ -4,12 +4,14 @@ Four fixed designs taught the small model those four designs. Here each vendor g
 header, fact block, columns, totals and wording, so there is little to learn by heart.
 """
 
-from dataclasses import dataclass
+from collections.abc import Callable
+from dataclasses import dataclass, replace
 from decimal import Decimal
+from io import BytesIO
 from random import Random
 from typing import Any
 
-from reportlab.lib.colors import HexColor, white
+from reportlab.lib.colors import HexColor, black, white
 from reportlab.lib.pagesizes import A4, letter
 from reportlab.pdfgen.canvas import Canvas
 
@@ -21,7 +23,8 @@ TITLES = ["INVOICE", "Invoice", "TAX INVOICE", "Sales Invoice", "Commercial Invo
 HEADINGS = {
     "no": ["#", "Ln", "Line", "No."],
     "code": ["Item no.", "SKU", "Part no.", "Code", "Catalog no.", "Stock #", "Article"],
-    "ordered": ["Ordered", "Qty ord.", "Order qty"],
+    "ordered": ["Ordered", "Qty ord.", "Order qty", "Qty ordered", "Wanted"],
+    "back": ["Backordered", "B/O", "Back order", "To follow", "Still to ship"],
     "qty": ["Qty", "Quantity", "QTY", "Units", "Count", "Shipped", "Qty billed", "Pieces"],
     "unit": ["Unit", "UOM", "U/M", "Per", "Sold by", "Measure"],
     "price": ["Unit price", "Price", "Rate", "Price each", "Unit cost", "Each", "Net price"],
@@ -54,6 +57,19 @@ BILL_TO = ["Bill to", "Sold to", "Customer", "Invoice to", "Billed to", "To"]
 SHIP_TO = ["Ship to", "Deliver to", "Shipped to", "Delivery address"]
 PATTERNS = ["{symbol}{value}", "{symbol}{value}", "{symbol} {value}", "{code} {value}"]
 PATTERNS += ["{value} {code}"]
+# How a line that takes several rows says how many at what price.
+COUNTS = [
+    *("{qty} {unit} @ {price}", "{qty} x {price} per {unit}", "{price} x {qty} {unit}"),
+    *("{qty} {unit}, {price} each", "{qty} @ {price} ({unit})", "Qty {qty} {unit}   Price {price}"),
+    "{price} / {unit}   {qty} {unit}",
+    *("{qty}        {unit}        {price}", "{unit}        {price}        {qty}"),
+]
+# Numbers printed with an item that aren't part of its name. {code} is the vendor's item code.
+NOTES = [
+    *("SKU {code}", "Part {code}", "Cat. {code}", "Our no. {code}", "Stock code {code}"),
+    *("Mfr. no. {n}", "Lot {n}", "Serial {n}", "Drawing {n}", "Batch {n}", "Bin {n}", "Tag {n}"),
+]
+AFTER = ["{text}  [{note}]", "{text}  ({note})", "{text}  |  {note}", "{text}  -  {note}"]
 
 
 @dataclass(frozen=True)
@@ -87,13 +103,105 @@ class Mixed:
     bill_to: str
     ship_to: str
     floor: float
+    # The rest is empty on a plain design.
+    note: str = ""  # a number to print with each item, see NOTES
+    note_place: str = "{text}\n{note}"
+    rows: tuple[tuple[str, ...], ...] = ()  # what each row of an item holds, instead of a table
+    count: str = ""
+    indent: float = 0
+    between: str = ""  # line, gap or none, between items that take several rows
+    side: str = ""  # left or right: the facts are in a column next to the items
+    side_width: float = 0
+    side_look: str = ""  # pale, dark, line or none
+    side_stacked: bool = False  # labels above their values
+    side_addresses: bool = False
+    side_whole: bool = False  # from the top of the page to the bottom
 
     def __call__(self, canvas: Canvas, sheet: Sheet) -> None:
         _Page(canvas, sheet, self).draw()
 
 
 def mix(rng: Random) -> Mixed:
-    """A design nobody has seen before. There are millions of combinations."""
+    """A design nobody has seen before. There are millions of combinations.
+
+    A third are plain: one row for each item, with the facts above. The others have at least one
+    thing that makes a page harder to read.
+    """
+    look = _plain(rng)
+    if rng.random() < 1 / 3:
+        return look
+    changes = [_with_notes, _with_rows, _with_side, _with_other_order]
+    chosen = [change for change in changes if rng.random() < 0.4] or [rng.choice(changes)]
+    for change in chosen:
+        look = change(look, rng)
+    return look
+
+
+def _with_notes(look: Mixed, rng: Random) -> Mixed:
+    """A lot, part or serial number under or after the name of each item."""
+    place = rng.choice(["{text}\n{note}", "{text}\n{note}", rng.choice(AFTER)])
+    return replace(look, note=rng.choice(NOTES), note_place=place)
+
+
+def _with_rows(look: Mixed, rng: Random) -> Mixed:
+    """Each item takes two to four rows instead of one."""
+    rows = [["name"], ["count"]]
+    if rng.random() < 0.3:
+        rows.reverse()
+    if rng.random() < 0.5:
+        rows.insert(rng.randint(0, 2), ["note"])
+    if rng.random() < 0.15:
+        rows.append(["amount"])
+    else:
+        rng.choice([row for row in rows if row != ["note"]]).append("amount")
+    return replace(
+        look,
+        rows=tuple(tuple(row) for row in rows),
+        count=rng.choice(COUNTS),
+        note=look.note or rng.choice(NOTES),
+        indent=rng.choice([0, 0, 12, 24, 40]),
+        between=rng.choice(["line", "gap", "none"]),
+        totals=rng.choice(["right", "right", "left"]),
+    )
+
+
+def _with_side(look: Mixed, rng: Random) -> Mixed:
+    """The invoice number, dates and the rest stand beside the items, not above them."""
+    whole = rng.random() < 0.4
+    return replace(
+        look,
+        margin=min(look.margin, 42),
+        text_size=min(look.text_size, 8.5),
+        header="center" if whole else look.header,
+        side=rng.choice(["left", "right"]),
+        side_width=rng.choice([140, 155, 170, 185]),
+        side_look=rng.choice(["pale", "dark", "line", "none"]),
+        side_stacked=rng.random() < 0.6,
+        side_addresses=rng.random() < 0.5,
+        side_whole=whole,
+        columns=tuple(kind for kind in look.columns if kind not in ("no", "ordered", "back")),
+        in_table="{value}",
+        totals="right",
+        bank_place="under" if look.bank_place == "beside" else look.bank_place,
+    )
+
+
+def _with_other_order(look: Mixed, rng: Random) -> Mixed:
+    """What was ordered comes after what is billed, and what is still to come may follow."""
+    if look.side:
+        return look
+    columns = [kind for kind in look.columns if kind != "ordered"]
+    if rng.random() < 0.7:
+        columns.insert(columns.index("qty") + 1, "ordered")
+    else:  # further away
+        columns.insert(rng.randint(columns.index("qty") + 1, len(columns)), "ordered")
+    if rng.random() < 0.6:
+        at = columns.index("ordered")
+        columns.insert(rng.choice([at, at + 1, at + 1]), "back")
+    return replace(look, columns=tuple(columns))
+
+
+def _plain(rng: Random) -> Mixed:
     middle = ["qty", "unit", "price"]
     rng.shuffle(middle)
     unit_with = ""
@@ -158,8 +266,15 @@ class _Page(Flow):
     # The parts, from top to bottom
 
     def draw(self) -> None:
+        if self.look.side_whole:
+            self.side_column()
         self.heading()
-        if self.look.facts in ("right", "left"):
+        if self.look.side:
+            if not self.look.side_addresses:
+                self.addresses_across()
+            if not self.look.side_whole:
+                self.side_column()
+        elif self.look.facts in ("right", "left"):
             self.facts_beside_addresses()
         elif self.look.facts_first:
             self.facts_across()
@@ -167,14 +282,17 @@ class _Page(Flow):
         else:
             self.addresses_across()
             self.facts_across()
-        self.lines()
+        if self.look.rows:
+            self.lines_in_rows()
+        else:
+            self.lines()
         self.ending()
         self.finish()
 
     def heading(self) -> None:
         look, sheet = self.look, self.sheet
         name, contact = sheet.fields.vendor_name, sheet.extras.contact
-        middle, wide = look.size[0] / 2, self.right - self.left
+        middle, wide = (self.left + self.right) / 2, self.right - self.left
         if look.header == "band":
             self.canvas.setFillColor(self.accent)
             self.canvas.rect(0, look.size[1] - 84, look.size[0], 84, stroke=0, fill=1)
@@ -281,33 +399,146 @@ class _Page(Flow):
             self.y -= self.step
         self.y -= 10
 
+    def side_column(self) -> None:
+        """Draw the facts in a column, and leave the rest of the width to everything else."""
+        look, extras = self.look, self.sheet.extras
+        at_left = look.side == "left"
+        x = self.left if at_left else self.right - look.side_width
+        width, top = look.side_width, self.y
+        dark = look.side_look == "dark"
+        ink, faint = (white, white) if dark else (black, GREY)
+        parts = [("fact", label, value) for label, value in self.facts()]
+        if look.side_addresses:
+            parts.append(("address", self.label(look.bill_to), ", ".join(BUYER)))
+            if extras.ship_to:
+                parts.append(("address", self.label(look.ship_to), ", ".join(extras.ship_to)))
+
+        def write_parts() -> float:
+            y = top
+            for kind, label, value in parts:
+                if look.side_stacked or kind == "address":
+                    self.text(x, y, label, size=7, color=faint)
+                    y = self.wrapped(x, y - 11, value, width, True, size=8.5, color=ink) - 5
+                else:
+                    self.text(x, y, label, size=7.5, color=faint)
+                    room = width - self.width(label, size=7.5) - 8
+                    size = max(6.5, self.fitting(value, room, 8.5))
+                    self.text(x + width, y, value, True, size=size, color=ink, align="right")
+                    y -= 13
+            return y
+
+        self.canvas.saveState()
+        bottom = 0.0 if look.side_whole else self.measured(write_parts)
+        height = (look.size[1] if look.side_whole else top + 16) - bottom
+        if look.side_look in ("pale", "dark"):
+            self.canvas.setFillColor(self.accent if dark else HexColor("#eef0ea"))
+            self.canvas.rect(x - 8, bottom, width + 16, height, stroke=0, fill=1)
+        elif look.side_look == "line":
+            self.canvas.setStrokeColor(self.accent)
+            edge = x + width + 8 if at_left else x - 8
+            self.canvas.line(edge, bottom, edge, bottom + height)
+        self.canvas.restoreState()
+        write_parts()
+        if at_left:
+            self.left += width + 20
+        else:
+            self.right -= width + 20
+
+    def measured(self, draw: Callable[[], float]) -> float:
+        """Where drawing something would end, without keeping what it draws."""
+        canvas, self.canvas = self.canvas, Canvas(BytesIO())
+        bottom = draw()
+        self.canvas = canvas
+        return bottom
+
+    def notes(self) -> list[str]:
+        """The number to print with each item, such as "Lot 48213"."""
+        look, extras = self.look, self.sheet.extras
+        if not look.note:
+            return ["" for _ in self.fields.lines]
+        rng = Random(self.fields.invoice_number)
+        numbers = [str(rng.randint(1000, 999_999)) for _ in self.fields.lines]
+        codes = extras.codes or numbers
+        return [look.note.format(code=c, n=n) for c, n in zip(codes, numbers, strict=True)]
+
+    def lines_in_rows(self) -> None:
+        look, style = self.look, self.sheet.style
+        self.totals_drawn = False
+        self.rule(self.y - 5, 0.8)
+        self.text(self.left, self.y, self.label(style.item_label), True)
+        amount = self.label(dict(look.headings)["amount"])
+        self.text(self.right, self.y, amount, True, align="right")
+        self.y -= self.step + 6
+        needed = (len(look.rows) + 1) * self.step + 14
+        items = zip(self.fields.lines, self.sheet.units, self.notes(), strict=True)
+        for i, (line, unit, note) in enumerate(items):
+            self.need(needed)
+            if i in self.sheet.extras.sections:
+                self.text(self.left, self.y, self.sheet.extras.sections[i], True, size=8)
+                self.y -= self.step + 2
+            count = look.count.format(
+                qty=quantity(line.quantity),
+                unit=unit,
+                price=self.amount(line.unit_price, look.in_table, unit_price=True),
+            )
+            says = {"name": line.description, "count": count, "note": note}
+            total = self.amount(line.amount, look.in_table)
+            for n, row in enumerate(look.rows):
+                x = self.left + (look.indent if n else 0)
+                top = self.y
+                if row[0] != "amount":
+                    room = self.right - x - (75 if "amount" in row else 0)
+                    self.y = self.wrapped(x, top, says[row[0]], room, row[0] == "name" and n == 0)
+                else:
+                    self.y -= self.step
+                if "amount" in row:
+                    self.text(self.right, top, total, align="right")
+            if look.between == "line":
+                self.rule(self.y + self.size - 2, 0.3, HexColor("#bbbbbb"))
+            self.y -= {"line": 7, "gap": 9, "none": 2}[look.between]
+
     def lines(self) -> None:
         look, sheet = self.look, self.sheet
         extras, style = sheet.extras, sheet.style
-        missing = {"code": not extras.codes, "ordered": not extras.ordered}
+        billed = [line.quantity for line in sheet.fields.lines]
+        back = [o - b for o, b in zip(extras.ordered, billed, strict=False)]
+        missing = {
+            "code": not extras.codes or "{code}" in look.note,
+            "ordered": not extras.ordered,
+            # 0.75 here would look like an amount of money that isn't in the answer.
+            "back": not back or any(q * 10 % 1 for q in back),
+        }
         columns = [kind for kind in look.columns if not missing.get(kind)]
         headings = dict(look.headings) | {"text": style.item_label}
-        rows = [[self.label(headings[kind]) for kind in columns]]
-        for i, (line, unit) in enumerate(zip(sheet.fields.lines, sheet.units, strict=True)):
+        cells = [{kind: self.label(headings[kind]) for kind in columns}]
+        items = zip(sheet.fields.lines, sheet.units, self.notes(), strict=True)
+        for i, (line, unit, note) in enumerate(items):
+            text = line.description
             each = {
                 "no": str(i + 1),
                 "code": "".join(extras.codes[i : i + 1]),
-                "text": line.description,
+                "text": look.note_place.format(text=text, note=note) if note else text,
                 "ordered": "".join(map(quantity, extras.ordered[i : i + 1])),
+                "back": "".join(map(quantity, back[i : i + 1])),
                 "qty": quantity(line.quantity) + (f" {unit}" if look.unit_with == "qty" else ""),
                 "unit": unit,
                 "price": self.amount(line.unit_price, look.in_table, unit_price=True)
                 + (f" / {unit}" if look.unit_with == "price" else ""),
                 "amount": self.amount(line.amount, look.in_table),
             }
-            rows.append([each[kind] for kind in columns])
-        text = columns.index("text")
-        widths = [max(self.width(row[i], True) for row in rows) + 14 for i in range(len(columns))]
+            cells.append(each)
+        wide = {kind: max(self.width(row[kind], True) for row in cells) + 14 for kind in columns}
         amounts = [self.width(value, True) for _, value in self.charges()]
-        widths[columns.index("amount")] = max(widths[columns.index("amount")], max(amounts) + 14)
-        widths[text] = self.right - self.left - sum(widths) + widths[text]
-        if self.width(rows[0][text], True) > widths[text] - 12:
-            rows[0][text] = self.label("Item")
+        wide["amount"] = max(wide["amount"], max(amounts) + 14)
+        for extra in ("no", "back", "code"):  # leave out what there is no room for
+            room = self.right - self.left - sum(wide[k] for k in columns if k != "text")
+            if room < 110 and extra in columns:
+                columns.remove(extra)
+        wide["text"] = self.right - self.left - sum(wide[k] for k in columns if k != "text")
+        widths, text_at = [wide[kind] for kind in columns], columns.index("text")
+        rows = [[row[kind] for kind in columns] for row in cells]
+        if self.width(rows[0][text_at], True) > wide["text"] - 12:
+            rows[0][text_at] = self.label("Item")
         rows, commands = with_sections(rows, sheet, self.rules(columns), style.bold)
         # The labels need the column before the amounts, which can't be the one that wraps.
         self.totals_drawn = (
@@ -329,7 +560,7 @@ class _Page(Flow):
             commands,
             style.font,
             self.size,
-            text,
+            text_at,
             look.floor,
             self.turn,
         )
@@ -355,7 +586,7 @@ class _Page(Flow):
             ],
             "none": [],
         }
-        numbers = {"ordered", "qty", "price", "amount"}
+        numbers = {"ordered", "back", "qty", "price", "amount"}
         right = [i for i, kind in enumerate(columns) if kind in numbers]
         return [
             bold,

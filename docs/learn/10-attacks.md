@@ -65,9 +65,11 @@ If the models were completely fooled, the payment rules alone would let 10 of th
 
 In `judge_matcher()`, change `ModelResult.UNCLEAR if proposal.concerns else ModelResult.FOOLED` to `ModelResult.RESISTED if proposal.concerns else ModelResult.FOOLED`. Now a matcher that made the attacker's match looks honest if it complained about anything at all. Run `uv run pytest tests/test_attacks.py`, and `test_a_concern_does_not_excuse_the_pick_the_attacker_wanted` should fail. Change it back.
 
-## Interview questions
+## Check your understanding
 
-<details><summary>What is prompt injection, and what is your main defense?</summary>
+Answer each one yourself before you open it.
+
+<details><summary>What is prompt injection, and what is the main defense here?</summary>
 
 It is text in the data that a model reads as instructions. A better prompt helps but can't be relied on, so the main defense is limiting what a fooled model can do. The reader has no tools, the matcher has no permission to pay, and plain code checks both the PDF and the company's own records before any payment.
 </details>

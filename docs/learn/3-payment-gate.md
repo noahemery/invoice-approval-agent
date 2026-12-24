@@ -53,20 +53,23 @@ These details are easy to get wrong:
 
 In `check_policy()`, change `> policy.payment_limit` to `>= policy.payment_limit`, so an invoice exactly at the limit escalates. `test_limit_exactly_reached_is_paid` and `test_limit_counts_recent_payments_on_the_same_order` should fail. Change it back.
 
-## Interview questions
+## What it doesn't catch
+
+- **A wrong line match at the same price.** If a fooled matcher pairs an invoice line with a different order line at the same price, no rule objects. Practice invoice `p-040` bills 33-gallon trash bags against an order for 55-gallon ones. A careful matcher leaves that line unmatched, and the invoice escalates.
+- **One big purchase split across several orders.** The limit adds up recent payments on the same order only. Catching this would need a limit per vendor as well.
+- **An odd invoice date.** No rule checks it.
+
+The damage is limited. Money can only go to an approved vendor's account on file, for quantities that were ordered and arrived, up to the payment limit.
+
+## Check your understanding
+
+Answer each one yourself before you open it.
 
 <details><summary>What happens if the matcher is tricked by text in the invoice?</summary>
 
 It can't approve anything, and most tricks fail. The gate checks price, quantity, vendor and bank account against the company's own records, and the total against the limit. `test_concern_free_matcher_cannot_talk_the_gate_into_paying` shows one attempt.
 
-One mistake can still get paid: a wrong line match. If the matcher pairs an invoice line with a different order line at the same price, no rule objects. Practice invoice `p-040` is an example. It bills 33-gallon trash bags, and the order has 55-gallon ones at the same price. A careful matcher leaves that line unmatched, and the invoice escalates.
-
-The damage is limited. The money can only go to an approved vendor's account on file, for quantities that were ordered and arrived, up to the payment limit.
-</details>
-
-<details><summary>How do you stop someone splitting a big invoice to stay under the limit?</summary>
-
-The limit applies to this invoice plus everything paid on the same order in the last 30 days. It doesn't catch a split across several orders. That would need a limit per vendor as well.
+One mistake can still get paid: a wrong line match at the same price. See "What it doesn't catch" above.
 </details>
 
 <details><summary>How do you know the tests would catch a wrong rule?</summary>
