@@ -108,6 +108,7 @@ uv run --env-file .env pytest
 
 Each part has a 10-minute page on how it works, why it's built that way, and a change that should break a test.
 
+- [Foundation](docs/learn/1-foundation.md)
 - [Reader and matcher](docs/learn/4-reader-and-matcher.md)
 - [Page check](docs/learn/4b-page-check.md)
 - [Payment rules](docs/learn/3-payment-gate.md)

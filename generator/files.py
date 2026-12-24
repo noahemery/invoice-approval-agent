@@ -15,7 +15,7 @@ DATA = Path("data")
 
 
 class HandMade(Shape):
-    """What Noah fills in for an invoice made by hand: hand/<id>.json, next to hand/<id>.pdf."""
+    """What to fill in for an invoice made by hand: hand/<id>.json, next to hand/<id>.pdf."""
 
     truth: InvoiceFields
     reasons: list[Reason]  # empty means it should be paid

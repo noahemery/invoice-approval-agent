@@ -20,7 +20,7 @@ It makes invoices as PDFs, together with the company records behind them and the
 
 ## How it compares with real invoices
 
-I looked at 13 sample invoices from the open-source [invoice2data](https://github.com/invoice-x/invoice2data) project, a sample of scanned business papers from [RVL-CDIP](https://huggingface.co/datasets/chainyo/rvl-cdip-invoice), and the [DocILE paper](https://arxiv.org/abs/2302.05658), which describes 6,680 labelled business documents. Nothing was copied from them. All names, products and layouts here are made up.
+The set was compared with 13 sample invoices from the open-source [invoice2data](https://github.com/invoice-x/invoice2data) project, a sample of scanned business papers from [RVL-CDIP](https://huggingface.co/datasets/chainyo/rvl-cdip-invoice), and the [DocILE paper](https://arxiv.org/abs/2302.05658), which describes 6,680 labelled business documents. Nothing was copied from them. All names, products and layouts here are made up.
 
 | On real invoices | In the first version | Now |
 |---|---|---|
@@ -37,7 +37,7 @@ What still isn't like real life:
 - **No scans or photos.** The agent sends those to a person by design, so they would only add easy points.
 - **No discounts, credits or earlier balances.** The reader hands those to a person too.
 - **Half need a person.** [One industry report](https://www.tellius.com/resources/blog/blocked-invoices-three-way-match-linkage) puts the average near 18%. Half is on purpose, so that always escalating scores 50%.
-- **How often each problem appears is my choice.** I found no public numbers for it.
+- **How often each problem appears was chosen by hand.** No public numbers turned up for it.
 
 ## The sets for the fine-tuned model
 
@@ -49,7 +49,7 @@ The first training set had 4 designs and 64 vendors. The small model read 49 of 
 | `data/dev` | 100 | 48 | 6, drawn by hand | scoring as often as you like |
 | `data/final` | 200 | 96 | its own, drawn by hand | one score per finished model |
 
-- **Training designs are put together at random.** `mix()` in `generator/mixed_layouts.py` picks a header, where the numbers and dates sit, the columns and their order, labels, money style and where the totals go. Drawing 600 by hand was the other option, and nobody has time for that.
+- **Training designs are put together at random.** `mix()` in `generator/mixed_layouts.py` picks a header, where the numbers and dates sit, the columns and their order, labels, money style and where the totals go. Drawing 600 by hand was the other option, and it would have taken far too long.
 - **Vendors and products are made up from word lists.** `generator/made_up.py` joins them, and no two sets share a name, product or design. A test checks that.
 - **Dates, bank accounts and order numbers vary too.** They follow one pattern in the practice set, which a model could learn by heart.
 - **The same author wrote all of them.** Common labels such as "Invoice no." appear in more than one set, and the sums, the buyer and the kinds of mistakes work the same way. A good final score shows the model reads new designs, not that it reads every real invoice.
@@ -70,7 +70,7 @@ Open the page it names. Pick your own answer first, then compare. If an answer i
 
 ## Make 10 by hand
 
-`h-051` to `h-060` are stand-ins that wait for your own invoices. Five should be paid and five shouldn't, so keep each one's outcome the same.
+`h-051` to `h-060` are stand-ins that wait for hand-made invoices. Five should be paid and five shouldn't, so keep each one's outcome the same.
 
 1. Run `uv run python -m generator hand h-051`. It writes `data/heldout/hand/h-051.json` with the stand-in's answer.
 2. Make your own invoice for the same order, in Word, Google Docs or on paper with a phone photo. Messy is good. Save it as `data/heldout/hand/h-051.pdf`.
@@ -80,20 +80,3 @@ Open the page it names. Pick your own answer first, then compare. If an answer i
 ## Break it
 
 In `generator/practice_catalog.py`, change the vendor name `Harrowpine Hardware LLC` to `Voltmere Electric Wholesale`, which is a held-out vendor. Run `uv run pytest tests/test_generator.py`. `test_no_two_sets_share_a_vendor_design_or_product` should fail. So does the test that compares the saved files with the generator. Change it back.
-
-## Interview questions
-
-<details><summary>How do you know the test answers are right?</summary>
-
-Each invoice starts out correct and gets one known fault, so the answer is decided before any rule runs. A separate check of the arithmetic agreed with every answer, and I checked the 60 held-out ones by hand without seeing the stored answer first. (Say the last part only once it's true.)
-</details>
-
-<details><summary>Isn't made-up data too easy?</summary>
-
-The first version was. Simple code that paired lines by price got 49 of the 50 practice invoices right, so the set couldn't show what the AI adds. I compared it with real invoices and rebuilt it: similar products at one price, extra reference numbers and dates, longer orders and one-box mistakes. A score on it still doesn't promise the same score on real invoices. The hand-made ones test what my generator didn't think of.
-</details>
-
-<details><summary>What stops you from tuning to the held-out set?</summary>
-
-It shares no vendor, product or layout with the practice set, and the project rules say not to open it while working on the reader, matcher or prompts. That is a rule, not a lock. If I had changed the prompts after reading held-out mistakes, I would need a new held-out set.
-</details>

@@ -35,20 +35,3 @@ Then open http://localhost:8080.
 ## Break it
 
 In `claim_upload()`, delete `WHERE today.used < %s` and the `[limit],` value below it. Run the tests. `test_uploads_stop_at_the_daily_limit` and `test_visitors_at_the_same_moment_cannot_pass_the_limit` should fail.
-
-## Interview questions
-
-<details><summary>What stops someone from running up your API bill?</summary>
-
-Uploads are off until the owner sets a number. After that there are three layers: a daily limit across all visitors, checked before any model runs; a monthly spending limit on the API key; and an email alert for the AWS side. If the count can't be recorded, the upload is refused. The weak spot is that one visitor can use up the whole day's limit, which costs the demo its availability but not money.
-</details>
-
-<details><summary>An invoice is untrusted. How could it attack the web page?</summary>
-
-Its text could contain HTML that runs in the visitor's browser. The page adds every value as text and never as HTML, and a browser rule blocks scripts that don't come from the site itself. The uploaded file's name is never read.
-</details>
-
-<details><summary>Where are the secrets?</summary>
-
-In AWS Parameter Store, encrypted. The container loads them when it starts, so they aren't in GitHub, the image or the function's settings. The database owner's login is never there, and the page refuses to start if it finds it.
-</details>

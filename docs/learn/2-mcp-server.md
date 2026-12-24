@@ -29,20 +29,3 @@ Now the same call from the `gate` caller:
 ## Break it
 
 In `server.py`, find `if not may_call(CALLER_SCOPES[caller], params.name):` and change it to `if False:`. Run `uv run --env-file .env pytest tests/test_server.py`. `test_the_matcher_cannot_pay_and_the_attempt_is_logged` should fail, along with others, because the matcher can now pay. Change it back.
-
-## Interview questions
-
-<details><summary>What happens if the audit log can't be written?</summary>
-
-The call fails and its work is undone, because both are in one transaction. A test makes the log reject an entry in the middle of a payment, then checks that no payment exists.
-</details>
-
-<details><summary>Two invoices for the same delivery arrive at the same moment. Can both be paid?</summary>
-
-No. Each payment takes a database lock before reading the facts and holds it until it is saved. The second one waits, then sees the delivery as already billed. The cost is that payments happen one at a time, which is fine at this size.
-</details>
-
-<details><summary>The matcher can be fooled. What is the worst it can do with its token?</summary>
-
-It can read vendors, orders, receipts and past invoices, and save one bad proposal per invoice. It can't replace a proposal, so it can't take back a concern it raised. It can't pay or escalate. The gate checks real records before paying, so a bad proposal alone isn't meant to be enough. `find_vendors` also leaves out bank accounts, so the matcher never sees them.
-</details>
