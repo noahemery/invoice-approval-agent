@@ -9,7 +9,7 @@
 | 4b | Page check | `page_check.py`, `tests/test_page_check.py` | 1 |
 | 5 | Practice run | Ten practice invoices from start to finish, results written down | 3, 4, 7 |
 | 6 | README | Diagram, how to run it, status | 5 |
-| 7 | Test data | `generator/`, `data/practice/`, `data/heldout/`, `data/dev/`, `data/final/` | 1 |
+| 7 | Test data | `generator/`, `data/practice/`, `data/heldout/`, `data/dev/`, `data/dev2/`, `data/final/` | 1 |
 | 8 | Harder matching and review queue | Prompts, near-duplicate and split-invoice cases, `review.py` | 5 |
 | 9 | Evaluation in CI | `evals/`, `.github/workflows/eval.yml` | 4, 7 |
 | 10 | Attack documents | `data/attacks/`, attack scoring in `evals/` | 9 |

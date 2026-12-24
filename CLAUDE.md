@@ -8,7 +8,7 @@
 - Anything unexpected escalates: a model error, a timeout, a refusal, a bad reply, a missing record.
 - Don't change a rule in `gate.py`, or a number in `config/policy.toml`, unless the owner asks. Every rule change comes with a test.
 - `data/heldout/`, `generator/heldout_catalog.py` and `generator/heldout_layouts.py` are only for the evaluation. Don't open them or tune against them while working on the reader, matcher or prompts.
-- `data/final/`, `generator/final_catalog.py` and `generator/final_layouts.py` follow the same rule, for the fine-tuned model too. Score it once per finished model. Use `data/dev/` for trying things out.
+- `data/final/`, `generator/final_catalog.py` and `generator/final_layouts.py` follow the same rule, for the fine-tuned model too. Score it once per finished model. Use `data/dev/` for trying things out, and `data/dev2/` to check that a gain holds on other pages. Never train on either.
 - Never report a score that a run didn't produce. The README status table says only what works on `main`.
 - All data is made up. No real company's data, names or document formats.
 - No secrets in code, tests, logs or pull requests.

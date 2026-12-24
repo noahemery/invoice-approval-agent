@@ -23,7 +23,7 @@ WORDS = Words(
         *("North", "Oak", "Pine", "Raven", "Stone", "Thistle", "Upland", "West", "Zeph"),
     ],
     ends=[
-        *("wick", "moor", "vale", "croft", "gate", "holt", "wing", "nail", "bury", "field"),
+        *("wick", "moor", "vale", "croft", "garth", "holt", "wing", "nail", "bury", "field"),
         *("wood", "by", "owe", "bank", "brook", "ley", "haven", "lea", "stead", "hill"),
         *("ridge", "ford", "mere", "ton", "worth", "dale", "well", "shaw", "mont", "ham"),
     ],

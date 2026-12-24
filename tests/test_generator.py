@@ -21,6 +21,7 @@ from generator import (
 from generator.build import LIMIT, SCENARIOS, SPLIT_WINDOW_DAYS, TOLERANCE_PCT, build
 from generator.drawing import day, draw_pdf
 from generator.files import missing_from_pdf, start_hand_made, write_set
+from generator.mixed_layouts import Mixed
 from generator.practice_layouts import LAYOUTS
 from generator.review import write_page
 from generator.shapes import Catalog, Sheet, Style
@@ -106,7 +107,8 @@ def test_training_uses_every_character_that_practice_and_development_need() -> N
     """A model that never saw an inch mark in training doesn't know to write it as \\" in JSON."""
     count = 600
     train = punctuation([built.case for built in build(train_catalog.catalog(count, seed=1))])
-    needed = punctuation(load_cases(folder(PRACTICE)) + load_cases(folder(dev_catalog.CATALOG)))
+    scored = [PRACTICE, dev_catalog.CATALOG, dev2_catalog.CATALOG]
+    needed = punctuation([case for catalog in scored for case in load_cases(folder(catalog))])
     rare = {character for character in needed if train[character] < count / 100}
     assert not rare
     assert 0.15 <= train['"'] / count <= 0.30
@@ -116,6 +118,22 @@ def test_training_uses_every_character_that_practice_and_development_need() -> N
 def test_training_has_hundreds_of_vendors_that_each_have_their_own_design() -> None:
     sellers = train_catalog.catalog(count=10, seed=1).sellers
     assert len({s.name for s in sellers}) == len({s.layout for s in sellers}) == 600
+
+
+def test_training_mixes_plain_pages_with_every_kind_that_was_misread() -> None:
+    sellers = train_catalog.catalog(count=10, seed=1).sellers
+    looks = [s.layout for s in sellers if isinstance(s.layout, Mixed)]
+    assert len(looks) == len(sellers)
+    kinds: dict[str, list[bool]] = {
+        "a number with each name": [bool(look.note) for look in looks],
+        "items over several rows": [bool(look.rows) for look in looks],
+        "facts beside the items": [bool(look.side) for look in looks],
+        "backordered column": ["back" in look.columns for look in looks],
+    }
+    for kind, found in kinds.items():
+        assert sum(found) >= 0.05 * len(looks), kind
+    plain = sum(not any(found) for found in zip(*kinds.values(), strict=True)) / len(looks)
+    assert 0.25 <= plain <= 0.45
 
 
 def test_training_invoices_are_readable_and_complete(tmp_path: Path) -> None:
