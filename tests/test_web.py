@@ -224,7 +224,12 @@ def test_a_rule_that_never_ran_is_not_shown_as_passed() -> None:
     no_order = web.check_results([Reason.PO_NOT_FOUND])
     assert (no_order["order"], no_order["lines"]) == ("failed", "unchecked")
     assert no_order["goods"] == "unchecked"
-    assert web.check_results([Reason.VENDOR_UNKNOWN])["order"] == "unchecked"
+    # The limit counts recent payments on the same order, so without one it's only half checked.
+    assert no_order["limits"] == "unchecked"
+    assert web.check_results([Reason.PO_NOT_FOUND, Reason.OVER_LIMIT])["limits"] == "failed"
+    # Past payments are looked up by vendor.
+    no_vendor = web.check_results([Reason.VENDOR_UNKNOWN])
+    assert (no_vendor["order"], no_vendor["duplicate"]) == ("unchecked", "unchecked")
     assert web.check_results([Reason.PROCESSING_ERROR]) == {}
     assert web.check_results([Reason.HIDDEN_TEXT, Reason.READING_MISMATCH]) == {}
 

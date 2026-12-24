@@ -79,8 +79,8 @@ CHECKS: dict[str, set[Reason]] = {
 }
 # Some rules can't be checked, or only in part, once another has failed.
 UNCHECKED_AFTER: dict[Reason, set[str]] = {
-    Reason.VENDOR_UNKNOWN: {"order"},
-    Reason.PO_NOT_FOUND: {"lines", "goods"},
+    Reason.VENDOR_UNKNOWN: {"order", "duplicate"},
+    Reason.PO_NOT_FOUND: {"lines", "goods", "limits"},
     Reason.LINE_NOT_MATCHED: {"goods"},
 }
 
