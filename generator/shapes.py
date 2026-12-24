@@ -152,6 +152,9 @@ class Catalog:
     styles: list[Style]  # sellers take these in turn
     scenarios: list[str]  # one per invoice, in the order they are numbered
     stand_ins: int = 0  # how many at the end wait to be replaced by hand-made invoices
+    # Vary what the first two sets keep fixed, so a trained model can't learn it by heart: the
+    # month and year, and what account and order numbers look like.
+    varied: bool = False
 
     def style_of(self, seller: Seller) -> Style:
         return self.styles[self.sellers.index(seller) % len(self.styles)]
