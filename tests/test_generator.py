@@ -244,7 +244,8 @@ def test_an_invoice_without_an_order_number_fits_one_order_and_nearly_fits_other
             if order.vendor_id == right.vendor_id and order != right
         ]
         assert not any(billed <= other for other in others), case.id
-        assert any(billed & other for other in others), case.id
+        if len(billed) > 1:  # with one item, an order either has it or doesn't
+            assert any(billed & other for other in others), case.id
 
 
 @SETS

@@ -306,6 +306,8 @@ class _Page(Flow):
         amounts = [self.width(value, True) for _, value in self.charges()]
         widths[columns.index("amount")] = max(widths[columns.index("amount")], max(amounts) + 14)
         widths[text] = self.right - self.left - sum(widths) + widths[text]
+        if self.width(rows[0][text], True) > widths[text] - 12:
+            rows[0][text] = self.label("Item")
         rows, commands = with_sections(rows, sheet, self.rules(columns), style.bold)
         # The labels need the column before the amounts, which can't be the one that wraps.
         self.totals_drawn = (
